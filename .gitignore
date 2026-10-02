@@ -6,3 +6,8 @@ logs/
 .DS_Store
 AGENTS.md
 .codex
+work_dirs
+.vscode/
+weights/
+third_party/
+openai/
