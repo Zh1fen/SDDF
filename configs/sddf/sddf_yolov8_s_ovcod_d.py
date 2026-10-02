@@ -62,10 +62,7 @@ model = dict(
                 use_scaled=True,
                 align_sign=True,
             ),
-            gate_cfg=dict(
-                gate_type='sfglu',
-                d_temp=1.0,
-            ),
+            sfglu_d_temp=1.0,
         ),
     ),
     train_cfg=dict(assigner=dict(num_classes=num_train_classes)),
