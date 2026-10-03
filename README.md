@@ -106,7 +106,7 @@ Install the development dependencies and run the lightweight configuration and
 registry checks before submitting changes:
 
 ```bash
-pip install -r requirements/dev_requirements.txt
+pip install -r requirements-dev.txt
 pytest -q tests/test_sddf_smoke.py
 ```
 

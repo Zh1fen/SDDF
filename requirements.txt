@@ -1,1 +1,7 @@
--r requirements/basic_requirements.txt
+albumentations==1.4.18
+lvis==0.5.3
+mmengine==0.10.3
+numpy==1.24.4
+opencv-python==4.9.0.80
+timm==0.6.13
+transformers==4.36.2
