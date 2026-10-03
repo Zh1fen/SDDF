@@ -1161,34 +1161,3 @@ class RepSDDFYOLOv8Head(YOLOv8Head):
     def forward(self, img_feats: Tuple[Tensor]) -> Tuple[List]:
         """Forward features from the upstream network."""
         return self.head_module(img_feats)
-
-
-# Backward-compatible Python aliases for legacy DOSOD code.
-DOSODContrastiveHead_codfinetune = SDDFContrastiveHead
-RepDOSODContrastiveHead_codfinetune = RepSDDFContrastiveHead
-DOSODYOLOv8dHeadModule_codfinetune = SDDFYOLOv8HeadModule
-RepDOSODYOLOv8dHeadModule_codfinetune = RepSDDFYOLOv8HeadModule
-RepDOSODYOLOv8dHeadModuleDRobotics_codfinetune = (
-    RepSDDFYOLOv8HeadModuleDRobotics)
-DOSODYOLOv8Head_codfinetune = SDDFYOLOv8Head
-RepDOSODYOLOv8Head_codfinetune = RepSDDFYOLOv8Head
-
-# Backward-compatible registry aliases for legacy configs.
-MODELS.register_module(
-    name='DOSODContrastiveHead_codfinetune', module=SDDFContrastiveHead)
-MODELS.register_module(
-    name='RepDOSODContrastiveHead_codfinetune',
-    module=RepSDDFContrastiveHead)
-MODELS.register_module(
-    name='DOSODYOLOv8dHeadModule_codfinetune',
-    module=SDDFYOLOv8HeadModule)
-MODELS.register_module(
-    name='RepDOSODYOLOv8dHeadModule_codfinetune',
-    module=RepSDDFYOLOv8HeadModule)
-MODELS.register_module(
-    name='RepDOSODYOLOv8dHeadModuleDRobotics_codfinetune',
-    module=RepSDDFYOLOv8HeadModuleDRobotics)
-MODELS.register_module(
-    name='DOSODYOLOv8Head_codfinetune', module=SDDFYOLOv8Head)
-MODELS.register_module(
-    name='RepDOSODYOLOv8Head_codfinetune', module=RepSDDFYOLOv8Head)

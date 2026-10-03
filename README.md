@@ -9,7 +9,6 @@
 > **🚧 Update:**
 > - **[2026/04/13]:** The OVCOD-D benchmark dataset is released on [Hugging Face](https://huggingface.co/datasets/Zhan1fen/OVCOD-D) and [ModelScope](https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D)!
 > - **[2026/03/25]:** Repository created. Our paper has been accepted by CVPR 2026! [**[ArXiv Paper]**](http://arxiv.org/abs/2603.26109)
-> - **[Coming Soon]:** The training and inference code will be available soon. Stay tuned!
 
 ## 📖 Introduction
 Open-vocabulary object detection (OVOD) aims to detect known and unknown objects in the open world. However, camouflaged objects pose significant challenges due to high visual similarity with the background. We propose **SDDF**, which leverages specificity-aware sub-descriptions and a dynamic focusing mechanism to enhance the detector's discrimination capability.
@@ -23,6 +22,91 @@ Open-vocabulary object detection (OVOD) aims to detect known and unknown objects
 ## ⚙️ Architecture
 ![SDDF Framework](assets/framework_01.png)
 *Figure: Overall architecture of the proposed specificity-driven open-vocabulary camouflaged object detector.*
+
+## Installation
+
+The following environment has been verified with Python 3.8, PyTorch 2.1.2,
+CUDA 12.1, MMCV 2.1.0, MMDetection 3.3.0, MMEngine 0.10.3, and MMYOLO
+0.6.0. Install a PyTorch build compatible with your CUDA driver first.
+
+```bash
+conda create -n sddf python=3.8 -y
+conda activate sddf
+
+# Example for CUDA 12.1. Select another command from pytorch.org if needed.
+pip install torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu121
+
+pip install -U openmim
+mim install "mmcv==2.1.0"
+pip install -r requirements.txt
+
+mkdir -p third_party
+git clone --branch v3.3.0 https://github.com/open-mmlab/mmdetection.git third_party/mmdetection
+git clone --branch v0.6.0 https://github.com/open-mmlab/mmyolo.git third_party/mmyolo
+pip install -e third_party/mmdetection
+pip install -e third_party/mmyolo
+```
+
+The editable installs are intentional: the configs inherit MMYOLO files from
+`third_party/mmyolo`, while Python should import the matching local source
+trees. The provided launch scripts add the SDDF repository root to
+`PYTHONPATH`; no global `PYTHONPATH` export is required.
+
+## Dataset
+
+Download OVCOD-D directly from either
+[Hugging Face](https://huggingface.co/datasets/Zhan1fen/OVCOD-D) or
+[ModelScope](https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D), and place
+the extracted dataset at `data/OVCOD_RAN/`, which is the path used by the
+released configs.
+
+```bash
+git lfs install
+git clone https://huggingface.co/datasets/Zhan1fen/OVCOD-D data/OVCOD_RAN
+```
+
+Dataset files are ignored by Git and should not be committed to this
+repository.
+
+## Initialization Checkpoints
+
+Place the scale-matched initialization checkpoints under `weights/`:
+
+```text
+weights/
+├── sddf_yolov8_s_init.pth
+├── sddf_yolov8_m_init.pth
+└── sddf_yolov8_l_init.pth
+```
+
+Do not mix checkpoints across scales: the S, M, and L backbones have different
+channel widths. Checkpoint files are ignored by Git.
+
+## Training and Evaluation
+
+Run single-node distributed training from the repository root. The second
+argument is the number of GPUs.
+
+```bash
+bash tools/dist_train.sh configs/sddf/sddf_yolov8_s_ovcod_d.py 1
+bash tools/dist_train.sh configs/sddf/sddf_yolov8_m_ovcod_d.py 1
+bash tools/dist_train.sh configs/sddf/sddf_yolov8_l_ovcod_d.py 1
+```
+
+Evaluate a checkpoint with:
+
+```bash
+bash tools/dist_test.sh configs/sddf/sddf_yolov8_l_ovcod_d.py \
+    /path/to/checkpoint.pth 1
+```
+
+Install the development dependencies and run the lightweight configuration and
+registry checks before submitting changes:
+
+```bash
+pip install -r requirements/dev_requirements.txt
+pytest -q tests/test_sddf_smoke.py
+```
 
 ## 🏆 Main Results
 
@@ -61,7 +145,7 @@ If you find our work helpful for your research, please consider citing:
 ```bibtex
 @article{liang2026sddf,
   title={SDDF: Specificity-Driven Dynamic Focusing for Open-Vocabulary Camouflaged Object Detection},
-  author={Liang, Jiaming and Zhan, Yifeng and Liu, Chunlin and Zheng, Weihua and Peng, Bingye env, Liang, Qiwei and Cai, Boyang and Mai, Xiaochun and Nie, Qiang},
+  author={Liang, Jiaming and Zhan, Yifeng and Liu, Chunlin and Zheng, Weihua and Peng, Bingye and Liang, Qiwei and Cai, Boyang and Mai, Xiaochun and Nie, Qiang},
   journal={arXiv preprint arXiv:2603.26109},
   year={2026}
 }

@@ -321,10 +321,3 @@ class RepSDDFDetector(YOLODetector):
         img_feats = self.neck(img_feats)
 
         return img_feats
-
-
-# Backward-compatible Python and registry aliases for legacy DOSOD configs.
-DOSODDetector = SDDFDetector
-RepDOSODDetector = RepSDDFDetector
-MODELS.register_module(name='DOSODDetector', module=SDDFDetector)
-MODELS.register_module(name='RepDOSODDetector', module=RepSDDFDetector)

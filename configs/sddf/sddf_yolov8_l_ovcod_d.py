@@ -31,7 +31,7 @@ num_workers = 32
 persistent_workers = False
 
 find_unused_parameters = False
-pretrained_checkpoint = 'weights/dosod_mlp3x_l.pth'
+pretrained_checkpoint = 'weights/sddf_yolov8_l_init.pth'
 load_from = pretrained_checkpoint
 
 # SDDF model.

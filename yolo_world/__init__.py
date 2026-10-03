@@ -9,5 +9,4 @@ except importlib_metadata.PackageNotFoundError:
 
 from .models import *  # noqa
 from .datasets import *  # noqa
-from .evaluation import *  # noqa
 from .engine import *  # noqa
