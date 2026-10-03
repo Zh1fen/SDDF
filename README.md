@@ -68,15 +68,17 @@ git clone https://huggingface.co/datasets/Zhan1fen/OVCOD-D data/OVCOD_RAN
 Dataset files are ignored by Git and should not be committed to this
 repository.
 
-## Initialization Checkpoints
+## DOSOD Initialization Checkpoints
 
-Place the scale-matched initialization checkpoints under `weights/`:
+SDDF uses the official DOSOD S/M/L checkpoints for initialization. Download
+them from the [D-Robotics/DOSOD Hugging Face repository](https://huggingface.co/D-Robotics/DOSOD)
+and keep their original filenames:
 
-```text
-weights/
-├── sddf_yolov8_s_init.pth
-├── sddf_yolov8_m_init.pth
-└── sddf_yolov8_l_init.pth
+```bash
+mkdir -p weights
+wget -P weights https://huggingface.co/D-Robotics/DOSOD/resolve/main/dosod_mlp3x_s.pth
+wget -P weights https://huggingface.co/D-Robotics/DOSOD/resolve/main/dosod_mlp3x_m.pth
+wget -P weights https://huggingface.co/D-Robotics/DOSOD/resolve/main/dosod_mlp3x_l.pth
 ```
 
 Do not mix checkpoints across scales: the S, M, and L backbones have different

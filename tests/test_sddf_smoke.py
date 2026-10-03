@@ -17,7 +17,7 @@ def test_sddf_config_can_be_loaded(scale: str) -> None:
     assert cfg.model.type == 'SDDFDetector'
     assert cfg.model.bbox_head.type == 'SDDFYOLOv8Head'
     assert cfg.model.bbox_head.head_module.type == 'SDDFYOLOv8HeadModule'
-    assert cfg.load_from.endswith(f'sddf_yolov8_{scale}_init.pth')
+    assert cfg.load_from.endswith(f'dosod_mlp3x_{scale}.pth')
 
     head_module = MODELS.build(cfg.model.bbox_head.head_module)
     assert head_module.__class__.__name__ == 'SDDFYOLOv8HeadModule'
