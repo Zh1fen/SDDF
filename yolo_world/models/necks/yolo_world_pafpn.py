@@ -9,7 +9,7 @@ from typing import List, Union
 import torch
 import torch.nn as nn
 from torch import Tensor
-from mmdet.utils import ConfigType, OptMultiConfig
+from mmdet.utils import OptConfigType, OptMultiConfig
 
 from mmyolo.registry import MODELS
 from mmyolo.models.utils import make_divisible, make_round
@@ -31,16 +31,19 @@ class YOLOWorldPAFPN(YOLOv8PAFPN):
                  widen_factor: float = 1.0,
                  num_csp_blocks: int = 3,
                  freeze_all: bool = False,
-                 block_cfg: ConfigType = dict(type='CSPLayerWithTwoConv'),
-                 norm_cfg: ConfigType = dict(type='BN',
-                                             momentum=0.03,
-                                             eps=0.001),
-                 act_cfg: ConfigType = dict(type='SiLU', inplace=True),
+                 block_cfg: OptConfigType = None,
+                 norm_cfg: OptConfigType = None,
+                 act_cfg: OptConfigType = None,
                  init_cfg: OptMultiConfig = None) -> None:
         self.guide_channels = guide_channels
         self.embed_channels = embed_channels
         self.num_heads = num_heads
-        self.block_cfg = block_cfg
+        self.block_cfg = (dict(type='CSPLayerWithTwoConv') if block_cfg is None
+                          else copy.deepcopy(block_cfg))
+        norm_cfg = (dict(type='BN', momentum=0.03, eps=0.001) if norm_cfg is None
+                    else copy.deepcopy(norm_cfg))
+        act_cfg = (dict(type='SiLU', inplace=True) if act_cfg is None
+                   else copy.deepcopy(act_cfg))
         super().__init__(in_channels=in_channels,
                          out_channels=out_channels,
                          deepen_factor=deepen_factor,
@@ -164,16 +167,10 @@ class YOLOWorldDualPAFPN(YOLOWorldPAFPN):
                  widen_factor: float = 1.0,
                  num_csp_blocks: int = 3,
                  freeze_all: bool = False,
-                 text_enhancder: ConfigType = dict(
-                     type='ImagePoolingAttentionModule',
-                     embed_channels=256,
-                     num_heads=8,
-                     pool_size=3),
-                 block_cfg: ConfigType = dict(type='CSPLayerWithTwoConv'),
-                 norm_cfg: ConfigType = dict(type='BN',
-                                             momentum=0.03,
-                                             eps=0.001),
-                 act_cfg: ConfigType = dict(type='SiLU', inplace=True),
+                 text_enhancder: OptConfigType = None,
+                 block_cfg: OptConfigType = None,
+                 norm_cfg: OptConfigType = None,
+                 act_cfg: OptConfigType = None,
                  init_cfg: OptMultiConfig = None) -> None:
         super().__init__(in_channels=in_channels,
                          out_channels=out_channels,
@@ -189,6 +186,10 @@ class YOLOWorldDualPAFPN(YOLOWorldPAFPN):
                          act_cfg=act_cfg,
                          init_cfg=init_cfg)
 
+        # Keep the historical argument spelling for configuration compatibility.
+        text_enhancder = (dict(type='ImagePoolingAttentionModule', embed_channels=256,
+                               num_heads=8, pool_size=3) if text_enhancder is None
+                         else copy.deepcopy(text_enhancder))
         self.deploy_guide_channels = deploy_guide_channels
         if deploy_guide_channels is None:
             text_enhancder.update(
@@ -205,7 +206,6 @@ class YOLOWorldDualPAFPN(YOLOWorldPAFPN):
                     num_feats=len(out_channels),
                 ))
             self.text_embeddings = nn.Parameter(torch.zeros(1, guide_channels, deploy_guide_channels))
-        print(text_enhancder)
         self.text_enhancer = MODELS.build(text_enhancder)
 
     def forward(self, img_feats: List[Tensor], txt_feats: Tensor) -> tuple:

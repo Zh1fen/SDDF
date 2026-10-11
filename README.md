@@ -5,8 +5,11 @@
 [![Venue: CVPR 2026](https://img.shields.io/badge/Venue-CVPR_2026-blue.svg)](#)
 [![Dataset](https://img.shields.io/badge/Dataset-HuggingFace-yellow.svg)](https://huggingface.co/datasets/Zhan1fen/OVCOD-D)
 [![Dataset](https://img.shields.io/badge/Dataset-ModelScope-green.svg)](https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D)
+[![Models](https://img.shields.io/badge/Models-HuggingFace-yellow.svg)](https://huggingface.co/Zhan1fen/SDDF)
+[![Models](https://img.shields.io/badge/Models-ModelScope-green.svg)](https://www.modelscope.cn/models/yifengzhan/SDDF)
 
 > **🚧 Update:**
+> - **[2026/10/12]:** SDDF training and evaluation code updated. SDDF-S/M/L checkpoints uploaded to [Hugging Face](https://huggingface.co/Zhan1fen/SDDF) and [ModelScope](https://www.modelscope.cn/models/yifengzhan/SDDF)!
 > - **[2026/04/13]:** The OVCOD-D benchmark dataset is released on [Hugging Face](https://huggingface.co/datasets/Zhan1fen/OVCOD-D) and [ModelScope](https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D)!
 > - **[2026/03/25]:** Repository created. Our paper has been accepted by CVPR 2026! [**[ArXiv Paper]**](http://arxiv.org/abs/2603.26109)
 
@@ -30,11 +33,20 @@ Evaluated on the union of base and novel classes on the OVCOD-D dataset.
 
 | Method | Backbone | Params | Pre-train | AP | AP<sub>50</sub> | AP<sub>75</sub> | AP<sub>m</sub> | AP<sub>l</sub> |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| GLIP-T | Swin-T | 232M | O365, GoldG | 22.6 | 31.9 | 28.2 | - | - |
+| GLIPv2-T | Swin-T | 232M | O365, GoldG | 25.6 | 36.4 | 29.7 | - | - |
 | Grounding DINO-T | Swin-T | 172M | O365, GoldG | 34.8 | 43.9 | 37.7 | - | - |
-| YOLOE-M | YOLOv8-M | 94M | O365, GoldG | 39.9 | 47.7 | 42.7 | - | - |
+| YOLO-World-S | YOLOv8-S | 77M | O365, GoldG | 38.5 | 58.0 | 41.4 | 18.7 | 41.1 |
+| YOLO-World-M | YOLOv8-M | 92M | O365, GoldG | 43.3 | 62.3 | 46.5 | 24.9 | 46.1 |
 | YOLO-World-L | YOLOv8-L | 110M | O365, GoldG | 45.7 | 63.2 | 48.9 | 22.9 | 48.4 |
+| YOLOE-S | YOLOv8-S | 78M | O365, GoldG | 38.7 | 46.0 | 40.8 | - | - |
+| YOLOE-M | YOLOv8-M | 94M | O365, GoldG | 39.9 | 47.7 | 42.7 | - | - |
+| DOSOD-S | YOLOv8-S | 75M | O365, GoldG | 44.8 | 67.4 | 46.8 | 22.4 | 47.2 |
+| DOSOD-M | YOLOv8-M | 90M | O365, GoldG | 51.8 | 73.8 | 55.6 | 27.9 | 54.5 |
 | DOSOD-L | YOLOv8-L | 108M | O365, GoldG | 53.4 | 73.1 | 56.2 | 26.4 | 56.3 |
-| **SDDF-L (Ours)** | **YOLOv8-L** | **109M** | **O365, GoldG** | **56.4** | **76.4** | **60.7** | **34.4** | **59.0** |
+| **[SDDF-S (Ours)](https://huggingface.co/Zhan1fen/SDDF/resolve/main/sddf-s.pth)** ([ModelScope](https://www.modelscope.cn/models/yifengzhan/SDDF/resolve/master/sddf-s.pth)) | **YOLOv8-S** | **76M** | **O365, GoldG** | **48.7** | **71.2** | **51.8** | **25.5** | **51.4** |
+| **[SDDF-M (Ours)](https://huggingface.co/Zhan1fen/SDDF/resolve/main/sddf-m.pth)** ([ModelScope](https://www.modelscope.cn/models/yifengzhan/SDDF/resolve/master/sddf-m.pth)) | **YOLOv8-M** | **91M** | **O365, GoldG** | **54.6** | **74.7** | **58.4** | **29.7** | **57.3** |
+| **[SDDF-L (Ours)](https://huggingface.co/Zhan1fen/SDDF/resolve/main/sddf-l.pth)** ([ModelScope](https://www.modelscope.cn/models/yifengzhan/SDDF/resolve/master/sddf-l.pth)) | **YOLOv8-L** | **109M** | **O365, GoldG** | **57.3** | **77.4** | **61.0** | **32.1** | **60.1** |
 
 ### 2. Comparison with SOTA COD Methods
 Comparison with State-of-the-Art Camouflaged Object Detection methods.
@@ -45,7 +57,7 @@ Comparison with State-of-the-Art Camouflaged Object Detection methods.
 | FSPNet | Swin-T | 47.9 | 76.2 | 49.4 |
 | CamoFormer | Swin-T | 55.6 | 80.2 | 59.0 |
 | HDPNet | ViT-B | 56.3 | **81.5** | 59.6 |
-| **SDDF-L (Ours)** | **YOLOv8-L** | **56.4** | 76.4 | **60.7** |
+| **SDDF-L (Ours)** | **YOLOv8-L** | **57.3** | 77.4 | **61.0** |
 
 ## 🖼️ Qualitative Results
 ![Qualitative Results](assets/qualitative.png)
@@ -80,7 +92,7 @@ Download OVCOD-D from [Hugging Face](https://huggingface.co/datasets/Zhan1fen/OV
 or [ModelScope](https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D), and
 extract it to `data/OVCOD-D/`.
 
-If the dataset was downloaded before **2026-10-08**, please download the latest
+If the dataset was downloaded before **2026-10-12**, please download the latest
 versions of these three generated files and place them in the corresponding
 directories:
 
@@ -90,7 +102,7 @@ data/OVCOD-D/annotations/test.json
 data/OVCOD-D/texts/generated_class_texts_id.json
 ```
 
-Packages downloaded on or after **2026-10-08** already include these files.
+Before training, make sure all three files are present in the locations above.
 The conversion script is retained at
 `tools/generate_ovcod_d_annotations.py` for dataset maintenance.
 
@@ -108,6 +120,15 @@ wget -P weights https://huggingface.co/D-Robotics/DOSOD/resolve/main/dosod_mlp3x
 
 Use the checkpoint matching the selected model scale.
 
+Security note: the verified PyTorch 2.1.2 environment is retained for
+reproducibility, not for safely loading untrusted files. Loading a malicious
+`.pth`/`.pt` file can execute code on your machine. Only load checkpoints and
+serialized text embeddings that you generated yourself or obtained from trusted,
+verified sources. This applies to initialization, training resume, evaluation,
+and checkpoint conversion. Do not load files of unknown origin or files that
+may have been tampered with. See the
+[PyTorch security advisory](https://github.com/pytorch/pytorch/security/advisories/GHSA-53q9-r3pm-6pq6).
+
 ## Training and Evaluation
 
 Run from the repository root; the last argument is the GPU count.
@@ -118,12 +139,20 @@ bash tools/dist_train.sh configs/sddf/sddf_yolov8_m_ovcod_d.py 8
 bash tools/dist_train.sh configs/sddf/sddf_yolov8_l_ovcod_d.py 8
 ```
 
-Evaluate a checkpoint:
+Download a trained SDDF checkpoint using the Hugging Face or ModelScope links
+in the results table above, and place it in `models/`. Evaluate it with the
+configuration matching its model scale:
 
 ```bash
 bash tools/dist_test.sh configs/sddf/sddf_yolov8_l_ovcod_d.py \
-    /path/to/checkpoint.pth 8
+    models/sddf-l.pth 8
 ```
+
+Evaluation uses the released OVCOD-D annotations with `mmdet.LVISMetric`
+for both periodic validation and standalone testing. The annotations have
+empty `neg_category_ids` lists, so predictions for categories without ground-truth
+annotations in an image are ignored rather than counted as false positives.
+Reported AP values follow this evaluation protocol.
 
 Testing uniformly samples 10 images and saves side-by-side ground-truth and
 prediction visualizations to
@@ -136,24 +165,36 @@ readable:
 
 ```bash
 bash tools/dist_test.sh configs/sddf/sddf_yolov8_l_ovcod_d.py \
-    /path/to/checkpoint.pth 8 --show-num 12 \
+    models/sddf-l.pth 8 --show-num 12 \
     --show-max-predictions 2 --show-nms-iou-thr 0.5
 ```
 
 Pass `--no-save-vis` to run evaluation without saving detection images.
 
+This release supports SDDF training and offline evaluation, including detection
+visualization. Reparameterized deployment and export are not provided.
+
+The sub-description bank is a runtime cache, not part of the checkpoint
+`state_dict`. `SubTextBankInjectHook` rebuilds it for training, validation, and
+standalone testing from `class_text_path`. A model used outside these runners
+must explicitly call `head_module.set_sub_text_bank(...)` after loading weights.
+The hook records a SHA-256 of the ordered descriptions and rebuilds the cache
+when descriptions, text-encoder weights, model, device, or dtype change.
+Use the same description file for reproducing a result. Keep its category-key
+order unchanged while bank-order canonicalization is pending.
+
 Run the smoke test:
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q tests/test_licenses.py tests/test_sddf_smoke.py
+pytest -q
 ```
 
 ## License and Third-Party Code
 
 SDDF is distributed as a derivative work under the GNU General Public License
 version 3. SDDF-authored source contributions are licensed under
-`GPL-3.0-only`. See [LICENSE](LICENSE) for the full terms and
+`GPL-3.0-only`, as are the released SDDF checkpoints. See [LICENSE](LICENSE) for the full terms and
 [third_party/THIRD_PARTY_NOTICES.md](third_party/THIRD_PARTY_NOTICES.md) for code provenance,
 upstream copyrights, applicable third-party licenses, and modification notices.
 

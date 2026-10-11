@@ -4,12 +4,12 @@
 # Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
 
 from typing import Tuple, Any, Dict, List, Optional
-import json
 import random
 
 import numpy as np
 from mmyolo.registry import TRANSFORMS
 
+from ..text_utils import load_class_texts
 
 def _to_int_or_none(x) -> Optional[int]:
     try:
@@ -154,30 +154,6 @@ def _extract_labels(results: Dict) -> List[int]:
     return []
 
 
-# def _filter_gt_by_label_map(results: Dict, label2ids: Dict[int, int], gt_label_tag: Optional[str]) -> None:
-#     # 根据 label2ids 过滤并重标注 gt
-#     if gt_label_tag is not None and gt_label_tag in results:
-#         labels_arr = np.asarray(results[gt_label_tag]).astype(int)
-#         mask = np.array([int(l) in label2ids for l in labels_arr], dtype=bool)
-#         if 'gt_bboxes' in results:
-#             results['gt_bboxes'] = np.asarray(results['gt_bboxes'])[mask]
-#         results[gt_label_tag] = labels_arr[mask]
-#         # 重标注
-#         remapped = np.array([label2ids[int(l)] for l in results[gt_label_tag]], dtype=int)
-#         results[gt_label_tag] = remapped
-#     # instances 也做相同处理
-#     if 'instances' in results and isinstance(results['instances'], list):
-#         new_insts = []
-#         for inst in results['instances']:
-#             try:
-#                 l = int(inst.get('bbox_label', inst.get('label', 0)))
-#             except Exception:
-#                 l = int(np.asarray(inst.get('bbox_label', inst.get('label', 0))).astype(int))
-#             if l in label2ids:
-#                 inst['bbox_label'] = label2ids[l]
-#                 new_insts.append(inst)
-#         results['instances'] = new_insts
-
 def _filter_gt_by_label_map(results, label2ids, gt_label_tag):
     # 读取原始字段
     raw_bboxes = results.get('gt_bboxes', [])
@@ -228,14 +204,6 @@ def _filter_gt_by_label_map(results, label2ids, gt_label_tag):
         return results
     remapped_labels = np.asarray([label2ids[int(l)] for l in labels_arr], dtype=np.int64)
 
-    # 3) 将原始 mask 投影到其它同长度字段（如 gt_ignore_flags / instances）
-    # 原始 mask（针对 raw 序列）若不存在则视为全 True
-    orig_mask = np.ones((len(raw_bboxes),), dtype=bool)
-    # 将原始 mask 投影到清洗后的 valid_idx
-    projected_mask = np.array([orig_mask[i] for i in valid_idx], dtype=bool)
-    # 与 keep_mask 联合，得到最终选择的清洗后索引
-    final_mask = keep_mask & projected_mask  # 其实 projected_mask 现在通常全 True
-
     # 最终赋值
     results['gt_bboxes'] = bboxes_arr
     results['gt_labels'] = remapped_labels
@@ -258,12 +226,7 @@ def _filter_gt_by_label_map(results, label2ids, gt_label_tag):
     # 同步 instances（若存在）
     if 'instances' in results and isinstance(results['instances'], list):
         new_insts = []
-        for j, inst in enumerate(results['instances']):
-            # 仅当该实例在 valid_idx 且被 keep_mask 保留才加入
-            # 需要定位清洗后的位置：valid_idx -> 清洗索引
-            # 构造 raw->clean 的反向映射
-        # 构建 raw 索引到 clean 索引的映射
-            raw2clean = {ri: ci for ci, ri in enumerate(valid_idx)}
+        raw2clean = {ri: ci for ci, ri in enumerate(valid_idx)}
         for ri, inst in enumerate(results['instances']):
             ci = raw2clean.get(ri, None)
             if ci is None:
@@ -316,30 +279,17 @@ class RandomLoadText:
         # 兼容两种参数名，优先 class_text_path
         path = class_text_path or text_path or kwargs.get('class_text_path') or kwargs.get('text_path')
         if path is not None:
-            try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    self.class_texts = json.load(f)
-            except Exception as e:
-                print(f'[WARN] RandomLoadText failed to load texts from {path}: {e}')
-        self._printed_label_debug = False
+            self.class_texts = load_class_texts(path)
 
     def __call__(self, results: Dict) -> Dict:
         # 选择文本库来源：优先上游注入（MultiModalDataset/LVISTextDataset），否则用本地加载
         class_texts_raw = results.get('texts', self.class_texts)
         if class_texts_raw is None:
-            print('[WARN] No class_texts provided; will fallback to padding-only texts.')
-            class_texts_raw = []
+            raise ValueError('RandomLoadText requires class descriptions')
 
         # 将 dict 尽量规范为紧凑 0-based 列表
         class_texts = _normalize_class_texts_for_current_sample(class_texts_raw, results)
         num_classes = _infer_num_classes(class_texts, results, self.max_num_samples)
-
-        # 首次打印调试信息
-        if not self._printed_label_debug:
-            src = 'results[texts]' if 'texts' in results else ('self.class_texts' if self.class_texts is not None else 'NONE')
-            # print(f'[INFO] RandomLoadText: src={src}, type={type(class_texts_raw).__name__}, '
-                #   f'normalized_type={type(class_texts).__name__}, num_classes={num_classes}')
-            self._printed_label_debug = True
 
         # 提取正样本标签
         labels_list = _extract_labels(results)
@@ -385,8 +335,7 @@ class RandomLoadText:
         for label in sampled_labels:
             caps = _get_class_texts(class_texts, label)
             if not caps:
-                print(f'[WARN] No captions for label {label}, using padding_value')
-                sel = self.padding_value
+                raise ValueError(f'No captions for sampled class {label}')
             else:
                 cap_id = random.randrange(len(caps))
                 sel = self.prompt_format.format(caps[cap_id])
@@ -415,18 +364,12 @@ class LoadText:
         self.class_texts = None
         path = class_text_path or text_path
         if path is not None:
-            try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    self.class_texts = json.load(f)
-            except Exception as e:
-                print(f'[WARN] LoadText failed to load texts from {path}: {e}')
+            self.class_texts = load_class_texts(path)
 
     def __call__(self, results: Dict) -> Dict:
         class_texts_raw = results.get('texts', self.class_texts)
         if class_texts_raw is None:
-            print('[WARN] LoadText: no texts available; emitting empty strings.')
-            results['texts'] = []
-            return results
+            raise ValueError('LoadText requires class descriptions')
 
         class_texts = _normalize_class_texts_for_current_sample(class_texts_raw, results)
         num_classes = _infer_num_classes(class_texts, results, max_num_samples=len(class_texts) if isinstance(class_texts, list) else 0)
@@ -435,7 +378,7 @@ class LoadText:
         for i in range(num_classes):
             caps = _get_class_texts(class_texts, i)
             if not caps:
-                sel = ''
+                raise ValueError(f'No captions for evaluation class {i}')
             else:
                 # 按需取第一条或拼接
                 sel = caps[0]

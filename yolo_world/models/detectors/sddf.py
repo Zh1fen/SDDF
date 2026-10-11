@@ -79,8 +79,7 @@ class SDDFDetector(YOLODetector):
         - "loss"模式：前向传播并返回损失字典用于训练。
         - "predict"模式：前向传播并返回完全处理的检测结果列表。
         - "tensor"模式：前向传播并返回原始张量，无后处理。
-        - "deploy"模式：部署模式前向传播，包含预处理器。
-        - 支持训练、预测、张量输出和部署四种模式。
+        - 支持训练、预测和张量输出三种模式。
 
         注意：
         - 该方法不处理反向传播或参数更新，这些应在train_step中完成。
@@ -91,8 +90,6 @@ class SDDFDetector(YOLODetector):
             return self.predict(inputs, data_samples)
         elif mode == 'tensor':
             return self._forward(inputs, data_samples)
-        elif mode == 'deploy':
-            return self.deploy(inputs)
         else:
             raise RuntimeError(f'Invalid mode "{mode}". '
                                'Only supports loss, predict and tensor mode')
@@ -145,13 +142,6 @@ class SDDFDetector(YOLODetector):
         results = self.bbox_head.forward(img_feats, txt_feats)
         return results
 
-    def deploy(self, batch_inputs: Tensor, vocab_embeddings: Tensor = None):
-
-        batch_inputs = self.data_preprocessor.deploy(batch_inputs)
-        img_feats, txt_feats = self.extract_feat(batch_inputs, batch_data_samples=None, vocab_embeddings=vocab_embeddings)
-        results = self.bbox_head.forward(img_feats, txt_feats)
-        return results
-
     def extract_feat(
             self,
             batch_inputs: Tensor,
@@ -179,12 +169,9 @@ class SDDFDetector(YOLODetector):
             if batch_data_samples is None:
                 batch_data_samples = []
             elif not isinstance(batch_data_samples, (list, dict)):
-                try:
-                    if isinstance(batch_data_samples, tuple) or hasattr(batch_data_samples, '__iter__'):
-                        batch_data_samples = list(batch_data_samples)
-                    else:
-                        batch_data_samples = [batch_data_samples]
-                except Exception:
+                if isinstance(batch_data_samples, tuple) or hasattr(batch_data_samples, '__iter__'):
+                    batch_data_samples = list(batch_data_samples)
+                else:
                     batch_data_samples = [batch_data_samples]
 
             # 尝试从规范化后的 list 中提取 texts
@@ -196,7 +183,7 @@ class SDDFDetector(YOLODetector):
 
         # image backbone
         img_feats = self.backbone(batch_inputs)
-        # text backbone：若已有缓存 txt_feats 则复用，否则用 texts 编码；若两者都没有，构造占位张量避免 None
+        # Reuse cached embeddings or encode sample texts; missing inputs are errors.
         if txt_feats is None:
             if texts is None:
                 txt_feats = getattr(self, 'text_feats', None)
@@ -204,126 +191,10 @@ class SDDFDetector(YOLODetector):
                 txt_feats = self.backbone_text(texts)
 
         if txt_feats is None:
-            # 兜底：根据 head 推断 text embedding 维度并构造全 0 占位 (num_classes, 1, D)
-            head_mod = getattr(self.bbox_head, 'head_module', None)
-            D = None
-            if head_mod is not None and hasattr(head_mod, 'text_mlp') and len(head_mod.text_mlp) > 0:
-                try:
-                    D = int(head_mod.text_mlp[0].in_features)
-                except Exception:
-                    D = None
-            if D is None:
-                D = getattr(self, 'text_dim', None) or 512
-
-            C = getattr(self.bbox_head, 'num_classes', None) or getattr(self, 'num_train_classes', 80)
-            K = 1
-            # device/dtype 与输入保持一致
-            try:
-                device = batch_inputs.device
-                dtype = batch_inputs.dtype
-                txt_feats = batch_inputs.new_zeros((C, K, D), dtype=dtype, device=device)
-            except Exception:
-                # 最后兜底到 CPU float32 张量
-                txt_feats = torch.zeros((C, K, D), dtype=torch.float32)
+            raise ValueError(
+                'SDDF requires sample texts or cached text embeddings; '
+                'call reparameterize(texts) before tensor-only inference')
 
         # neck only processes image feats
         img_feats = self.neck(img_feats)
         return img_feats, txt_feats
-
-
-@MODELS.register_module()
-class RepSDDFDetector(YOLODetector):
-    """
-    基于联合空间学习的重参数化开放集目标检测器。
-
-    主要职责：
-    - 继承自YOLODetector，实现重参数化形式的开放集检测。
-    - 专门用于推理和部署阶段，移除文本编码器依赖。
-    - 简化前向传播流程，提高推理效率。
-    - 支持部署模式，集成预处理器到前向传播中。
-
-    方法约定：
-    - forward(inputs, data_samples, mode) -> ForwardResults: 前向传播入口（仅支持部分模式）。
-    - deploy(batch_inputs) -> Tensor: 部署模式前向传播。
-    - extract_feat(batch_inputs) -> Tuple[Tensor]: 提取图像特征。
-
-    注意：
-    - 仅用于推理和部署，不支持训练模式。
-    - 已移除文本编码器，需要预先重参数化的权重。
-    """
-
-    def __init__(self,
-                 *args,
-                 **kwargs) -> None:
-        """
-        初始化重参数化 SDDF 检测器。
-
-        输入：
-        - *args, **kwargs: 传递给父类的参数。
-
-        行为：
-        - 调用父类初始化建立基础检测器结构。
-        - 不包含文本编码器，适用于推理阶段。
-        """
-
-        super().__init__(*args, **kwargs)
-
-    def forward(self,
-                inputs: torch.Tensor,
-                data_samples: OptSampleList = None,
-                mode: str = 'tensor') -> ForwardResults:
-        """
-        The unified entry for a forward process in both training and test.
-
-        The method should accept "deploy" (newly added):
-
-        - "deploy": Forward with preprocessor
-
-        Note that this method doesn't handle either back propagation or
-        parameter update, which are supposed to be done in :meth:`train_step`.
-
-        Args:
-            inputs (torch.Tensor): The input tensor with shape
-                (N, C, ...) in general.
-            data_samples (list[:obj:`DetDataSample`], optional): A batch of
-                data samples that contain annotations and predictions.
-                Defaults to None.
-            mode (str): Return what kind of value. Defaults to 'tensor'.
-
-        Returns:
-            The return type depends on ``mode``.
-
-            - If ``mode="tensor"``, return a tensor or a tuple of tensor.
-            - If ``mode="predict"``, return a list of :obj:`DetDataSample`.
-            - If ``mode="loss"``, return a dict of tensor.
-        """
-        if mode == 'deploy':
-            return self.deploy(inputs)
-        elif mode == 'tensor':
-            return self._forward(inputs)
-
-        else:
-            raise RuntimeError(f'Invalid mode "{mode}". '
-                               'Only supports loss, predict and tensor mode')
-
-    def deploy(self, batch_inputs: Tensor):
-        batch_inputs = self.data_preprocessor.deploy(batch_inputs)  # add preprocessor into the forward
-        img_feats = self.extract_feat(batch_inputs)
-        results = self.bbox_head.forward(img_feats)
-        return results
- 
-    def _forward(
-            self,
-            batch_inputs: Tensor):
-        img_feats = self.extract_feat(batch_inputs)
-        results = self.bbox_head.forward(img_feats)
-        return results
-
-    def extract_feat(self, batch_inputs: Tensor) -> Tuple[Tensor]:
-        """Extract features."""
-        img_feats = self.backbone(batch_inputs)
-
-        # neck only processes image feats
-        img_feats = self.neck(img_feats)
-
-        return img_feats

@@ -4,14 +4,15 @@
 # Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
 
 import copy
-import json
 import logging
-from typing import Callable, List, Union
+from typing import Callable, List, Optional, Union
 
 from mmengine.logging import print_log
 from mmengine.dataset.base_dataset import (
         BaseDataset, Compose, force_full_init)
 from mmyolo.registry import DATASETS
+
+from .text_utils import align_class_texts, load_class_texts
 
 
 @DATASETS.register_module()
@@ -22,7 +23,7 @@ class MultiModalDataset:
                  dataset: Union[BaseDataset, dict],
                  class_text_path: str = None,
                  test_mode: bool = True,
-                 pipeline: List[Union[dict, Callable]] = [],
+                 pipeline: Optional[List[Union[dict, Callable]]] = None,
                  lazy_init: bool = False,
                  **kwargs) -> None:
         self.dataset: BaseDataset
@@ -38,11 +39,6 @@ class MultiModalDataset:
             ann_file = kwargs.get('ann_file', None)
             if ann_file is not None:
                 dataset_cfg.setdefault('ann_file', ann_file)
-            # Debug
-            # try:
-            #     print(f"[DEBUG] MultiModalDataset: building inner dataset with ann_file={dataset_cfg.get('ann_file')} class_text_path={dataset_cfg.get('class_text_path')}")
-            # except Exception:
-            #     pass
             self.dataset = DATASETS.build(dataset_cfg)
         elif isinstance(dataset, BaseDataset):
             self.dataset = dataset
@@ -54,21 +50,13 @@ class MultiModalDataset:
         if class_text_path is not None:
             # Load class_texts for fallback use. Prefer inner dataset provided
             # texts if available (e.g. LVISTextDataset will inject aligned texts).
-            try:
-                self.class_texts = json.load(open(class_text_path, 'r'))
-            except Exception as e:
-                print(f"[WARN] MultiModalDataset: failed to load class_text_path={class_text_path}: {e}")
-                self.class_texts = None
-            # ori_classes = self.dataset.metainfo['classes']
-            # assert len(ori_classes) == len(self.class_texts), \
-            #     ('The number of classes in the dataset and the class text'
-            #      'file must be the same.')
+            self.class_texts = load_class_texts(class_text_path)
         else:
             self.class_texts = None
 
         self.test_mode = test_mode
         self._metainfo = self.dataset.metainfo
-        self.pipeline = Compose(pipeline)
+        self.pipeline = Compose([] if pipeline is None else copy.deepcopy(pipeline))
 
         self._fully_initialized = False
         if not lazy_init:
@@ -84,6 +72,7 @@ class MultiModalDataset:
             return
 
         self.dataset.full_init()
+        self._metainfo = self.dataset.metainfo
         self._ori_len = len(self.dataset)
         self._fully_initialized = True
 
@@ -94,7 +83,12 @@ class MultiModalDataset:
         # If inner dataset already provided aligned texts (via metainfo/texts),
         # do not overwrite. Only provide fallback if texts absent.
         if self.class_texts is not None and not data_info.get('texts'):
-            data_info.update({'texts': self.class_texts})
+            data_info['texts'] = align_class_texts(
+                self.class_texts, getattr(self.dataset, 'cat_ids', None),
+                self._metainfo.get('classes'))
+        if hasattr(self.dataset, 'cat_ids'):
+            data_info['text_category_ids'] = list(self.dataset.cat_ids)
+            data_info['text_class_names'] = list(self._metainfo['classes'])
         return data_info
 
     def __getitem__(self, idx):
@@ -131,7 +125,7 @@ class MultiModalMixedDataset(MultiModalDataset):
                  class_text_path: str = None,
                  dataset_type: str = 'detection',
                  test_mode: bool = True,
-                 pipeline: List[Union[dict, Callable]] = [],
+                 pipeline: Optional[List[Union[dict, Callable]]] = None,
                  lazy_init: bool = False,
                  **kwargs) -> None:
         self.dataset_type = dataset_type

@@ -33,11 +33,7 @@ def _masked_softmax(scores, mask, dim=-1):
     attn = F.softmax(masked, dim=dim)
     attn = torch.where(mask, attn, torch.zeros_like(attn))
     if not torch.isfinite(attn).all():
-        try:
-            n_nan = int(torch.isnan(attn).sum().item())
-        except Exception:
-            n_nan = -1
-        print(f'[WARN] masked_softmax produced non-finite attn, nan_count={n_nan}')
+        raise FloatingPointError('SDDF masked softmax produced NaN or Inf')
     return attn
 
 
@@ -76,15 +72,22 @@ class SDDFContrastiveHead(BaseModule):
             sub_text_feats: Raw CLIP embeddings with shape ``(C, K, D)``.
             sub_text_mask: Valid-entry mask with shape ``(C, K)``.
         """
-        assert sub_text_feats.dim() == 3, 'sub_text_feats must be (C, K, D_text)'
+        if (not isinstance(sub_text_feats, Tensor) or sub_text_feats.ndim != 3
+                or min(sub_text_feats.shape) <= 0 or not sub_text_feats.is_floating_point()):
+            raise ValueError('Subtext bank must be a non-empty floating tensor (C,K,D_text)')
+        if not torch.isfinite(sub_text_feats).all():
+            raise ValueError('Subtext bank contains NaN or Inf')
+        if sub_text_mask is not None:
+            if (not isinstance(sub_text_mask, Tensor)
+                    or sub_text_mask.shape != sub_text_feats.shape[:2]
+                    or not ((sub_text_mask == 0) | (sub_text_mask == 1)).all()):
+                raise ValueError('Subtext mask must have shape (C,K) with bool or 0/1 values')
         self._sub_text_feats_raw = sub_text_feats.detach().clone()
         if sub_text_mask is None:
             self._sub_text_mask = torch.ones(
                 sub_text_feats.shape[:2], dtype=torch.bool,
                 device=sub_text_feats.device)
         else:
-            assert sub_text_mask.shape[:2] == sub_text_feats.shape[:2], (
-                'mask shape must match (C, K)')
             self._sub_text_mask = sub_text_mask.detach().clone().to(
                 dtype=torch.bool, device=sub_text_feats.device)
 
@@ -94,11 +97,8 @@ class SDDFContrastiveHead(BaseModule):
         注意：不在此处归一化，归一化在后续统一进行。
         """
         proj = None
-        try:
-            if self._projector_getter is not None:
-                proj = self._projector_getter()
-        except Exception:
-            proj = None
+        if self._projector_getter is not None:
+            proj = self._projector_getter()
         if proj is None:
             return raw_feats
         C, K, D_in = raw_feats.shape
@@ -123,7 +123,12 @@ class SDDFContrastiveHead(BaseModule):
         - 默认：使用简单的 (w @ x) 相似度（向后兼容）。
         - 若提供 global_img 且已设置子描述库：执行细粒度子描述加权融合，生成上下文感知的类别向量，再与 object embedding 计算相似度。
         """
+        if not isinstance(x, Tensor) or x.ndim != 4:
+            raise ValueError('Image embeddings must have shape (B,D,H,W)')
         batch, channel, height, width = x.shape
+        if (not isinstance(w, Tensor) or w.ndim != 3 or w.shape[0] not in (1, batch)
+                or w.shape[1] <= 0 or w.shape[-1] != channel):
+            raise ValueError('Contrastive text weights must have shape (1 or B,C,D)')
         _, k, _ = w.shape  # k is expected to be num_classes (C)
 
         use_fine_grained = (
@@ -135,27 +140,19 @@ class SDDFContrastiveHead(BaseModule):
         if not use_fine_grained:
             # 回退：原始快速路径
             x_flat = x.reshape(batch, channel, -1)  # (B, D, N)
-            # 保持向后兼容，但防护 NaN/Inf
-            try:
-                logits = torch.matmul(w, x_flat)        # (1,K,D) @ (B,D,N) -> (B,K,N)
-            except Exception:
-                # 回退到安全计算
-                w_safe = _safe_l2_normalize(w, dim=-1)
-                x_flat_safe = x_flat / (x_flat.norm(p=2, dim=1, keepdim=True).clamp_min(1e-6))
-                logits = torch.einsum('k d, b d n-> b k n', w_safe.squeeze(0), x_flat_safe)
+            logits = torch.matmul(w, x_flat)
             logits = logits.reshape(batch, k, height, width)
             if not torch.isfinite(logits).all():
-                try:
-                    n_nan = int(torch.isnan(logits).sum().item())
-                except Exception:
-                    n_nan = -1
-                print(f'[WARN] logits contains non-finite values, nan_count={n_nan}')
+                raise FloatingPointError('SDDF coarse logits contain NaN or Inf')
             # 在不使用细粒度路径时清除上一次相似度缓存
             if hasattr(self, '_last_sim_obj_sub'):
                 self._last_sim_obj_sub = None
             if hasattr(self, '_last_sub_mask'):
                 self._last_sub_mask = None
             return logits
+
+        if not isinstance(global_img, Tensor) or global_img.shape != (batch, channel):
+            raise ValueError('Global image embeddings must have shape (B,D)')
 
         # 细粒度路径
         # 规范化特征以实现余弦相似
@@ -186,7 +183,8 @@ class SDDFContrastiveHead(BaseModule):
                 sub_mask = sub_mask[:k]
                 c = k
 
-        assert d_sub == channel, f'Dimension mismatch: sub D ({d_sub}) vs x D ({channel})'
+        if d_sub != channel:
+            raise ValueError(f'Dimension mismatch: sub D ({d_sub}) vs x D ({channel})')
 
         sub_feats = _safe_l2_normalize(sub_feats, dim=-1)  # (C, K_sub, D)
 
@@ -205,24 +203,12 @@ class SDDFContrastiveHead(BaseModule):
         # 夹紧重要性温度以避免极端缩放
         tau_imp = self.imp_logit_scale.clamp(-10.0, 10.0).exp()
         attn = _masked_softmax(imp * tau_imp, mask=mask, dim=-1)  # (B, N, C, K_sub)
-        if not torch.isfinite(attn).all():
-            try:
-                n_nan = int(torch.isnan(attn).sum().item())
-            except Exception:
-                n_nan = -1
-            print(f'[WARN] attn contains non-finite values, nan_count={n_nan}')
-
         # 缓存每个位置每类每子描述的相似度用于损失门控（对无效子描述进行掩码）
         # 我们存储一个被掩码的版本以避免在后续的 argmax 中选择填充的子描述
-        try:
-            sim_for_top = sim_obj_sub.masked_fill(~mask, sim_obj_sub.new_full((), -1e9))
-            # detach 以避免 autograd 图膨胀；仅用于损失期间的索引
-            self._last_sim_obj_sub = sim_for_top.detach()
-            self._last_sub_mask = sub_mask.detach()
-        except Exception as e:
-            # 回退：若缓存失败则不阻塞前向
-            self._last_sim_obj_sub = None
-            self._last_sub_mask = None
+        sim_for_top = sim_obj_sub.masked_fill(~mask, sim_obj_sub.new_full((), -1e9))
+        # detach 以避免 autograd 图膨胀；仅用于损失期间的索引
+        self._last_sim_obj_sub = sim_for_top.detach()
+        self._last_sub_mask = sub_mask.detach()
 
         # Fuse subtexts into a location-specific class representation.
         fused_cls = torch.einsum('bnck,ckd->bncd', attn, sub_feats)
@@ -233,67 +219,6 @@ class SDDFContrastiveHead(BaseModule):
         scale_safe = self.logit_scale.clamp(-10.0, 10.0).exp()
         logits = logits * scale_safe + self.bias
         if not torch.isfinite(logits).all():
-            try:
-                n_nan = int(torch.isnan(logits).sum().item())
-            except Exception:
-                n_nan = -1
-            print(f'[WARN] logits contains non-finite values, nan_count={n_nan}')
+            raise FloatingPointError('SDDF fine-grained logits contain NaN or Inf')
 
         return logits
-
-
-@MODELS.register_module()
-class RepSDDFContrastiveHead(BaseModule):
-    """
-    重参数化 SDDF 对比学习头部模块。
-
-    主要职责：
-    - 实现重参数化形式的对比学习头部，用于推理阶段优化。
-    - 通过1x1卷积直接将嵌入特征映射到类别空间。
-    - 简化推理过程，提高计算效率。
-    - 转换过程是文本权重乘以温度参数作为卷积权重，偏置直接作为卷积偏置
-
-    方法约定：
-    - forward(x) -> Tensor: 计算重参数化的对比学习输出。
-    """
-
-    def __init__(self,
-                 num_embedding_dims: int,
-                 num_classes: int,
-                 init_cfg: OptConfigType = None) -> None:
-        """
-        初始化重参数化 SDDF 对比学习头部。
-
-        输入：
-        - num_embedding_dims (int): 嵌入特征的维度。
-        - num_classes (int): 类别数量。
-        - init_cfg (OptConfigType): 初始化配置，默认为 None。
-
-        行为：
-        - 调用父类初始化。
-        - 创建1x1卷积层，将嵌入特征直接映射到类别空间。
-        """
-        super().__init__(init_cfg=init_cfg)
-        self.conv = nn.Conv2d(in_channels=num_embedding_dims,
-                              out_channels=num_classes,
-                              kernel_size=1,
-                              stride=1,
-                              padding=0,
-                              bias=True)
-
-    def forward(self, x: Tensor) -> Tensor:
-        """
-        前向传播：计算重参数化对比学习输出。
-
-        输入：
-        - x (Tensor): 输入嵌入特征张量。
-
-        输出：
-        - Tensor: 类别预测输出。
-
-        行为：
-        - 通过1x1卷积直接将嵌入特征映射到类别空间。
-        - 避免复杂的矩阵乘法操作，提高推理效率。
-        """
-        x = self.conv(x)
-        return x

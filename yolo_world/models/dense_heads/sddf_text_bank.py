@@ -90,12 +90,30 @@ class SDDFTextBankMixin:
         下发到各对比头；实际投影延迟到 forward 时使用最新 MLP 权重。
         svd_cfg 可覆盖: min_components,max_components,variance_threshold,use_scaled,align_sign
         """
-        assert sub_text_feats.dim() == 3, 'sub_text_feats must be (C,K,D_text)'
+        if (not isinstance(sub_text_feats, Tensor) or sub_text_feats.ndim != 3
+                or min(sub_text_feats.shape) <= 0 or not sub_text_feats.is_floating_point()):
+            raise ValueError('Subtext bank must be a non-empty floating tensor (C,K,D_text)')
+        if sub_text_feats.shape[-1] != self.text_embed_dims:
+            raise ValueError(f'Subtext bank requires embedding dimension {self.text_embed_dims}')
+        if not torch.isfinite(sub_text_feats).all():
+            raise ValueError('Subtext bank contains NaN or Inf')
+        if sub_text_mask is not None:
+            if (not isinstance(sub_text_mask, Tensor)
+                    or sub_text_mask.shape != sub_text_feats.shape[:2]
+                    or not ((sub_text_mask == 0) | (sub_text_mask == 1)).all()):
+                raise ValueError('Subtext mask must have shape (C,K) with bool or 0/1 values')
         # 允许从配置开关 SVD；若传入 svd_cfg 则覆盖 self.svd_cfg
         if self.svd_enable:
             cfg = dict(**self.svd_cfg)
             if svd_cfg:
                 cfg.update(svd_cfg)
+            min_components = cfg.get('min_components', 3)
+            max_components = cfg.get('max_components', 10)
+            if (not isinstance(min_components, int) or not isinstance(max_components, int)
+                    or min_components < 1 or max_components < min_components):
+                raise ValueError('SVD requires 1 <= min_components <= max_components')
+            if not 0 < cfg.get('variance_threshold', 0.95) <= 1:
+                raise ValueError('SVD variance_threshold must be in (0,1]')
             proto_feats, proto_mask = self._svd_dedup_subtexts(sub_text_feats, **cfg)
         else:
             proto_feats = sub_text_feats
@@ -110,4 +128,4 @@ class SDDFTextBankMixin:
             if (self.num_text_joint_learning_layers > 0
                     and hasattr(head, '_projector_getter')
                     and head._projector_getter is None):
-                head.set_projector_getter(lambda owner=self: owner.text_mlp)
+                head.set_projector_getter(self._get_text_projector)

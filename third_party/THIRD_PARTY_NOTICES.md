@@ -102,9 +102,7 @@ YOLO-World reference, not an assertion about all earlier history.
 | `yolo_world/version.py` | Unchanged source |
 | `tools/dist_test.sh` | Adapted / maintained in SDDF |
 | `tools/dist_train.sh` | Adapted / maintained in SDDF |
-| `tools/generate_image_prompts.py` | Unchanged source |
 | `tools/generate_text_prompts.py` | Unchanged source |
-| `tools/reparameterize_yoloworld.py` | Unchanged source |
 | `tools/test.py` | Adapted / maintained in SDDF |
 | `tools/train.py` | Adapted / maintained in SDDF |
 
@@ -118,6 +116,7 @@ Additional or renamed project files:
 | Distributed file | Source / adaptation |
 | --- | --- |
 | `yolo_world/datasets/lvis_text_dataset.py` | SDDF dataset adapter using MMDetection's LVISV1Dataset |
+| `yolo_world/datasets/text_utils.py` | SDDF class-description validation and category-order alignment utilities |
 | `yolo_world/datasets/safe_albu.py` | SDDF adapter using Albumentations and OpenMMLab interfaces |
 | `yolo_world/hooks/print_param_status_hook.py` | SDDF training diagnostic hook |
 | `yolo_world/hooks/sddf_visualization_hook.py` | SDDF visualization using OpenMMLab visualization interfaces |
@@ -131,6 +130,7 @@ Additional or renamed project files:
 | `configs/sddf/sddf_yolov8_m_ovcod_d.py` | SDDF configuration extending MMYOLO / DOSOD model configuration |
 | `configs/sddf/sddf_yolov8_s_ovcod_d.py` | SDDF configuration extending MMYOLO / DOSOD model configuration |
 | `tests/test_sddf_smoke.py` | SDDF tests |
+| `tests/test_sddf_maintenance.py` | SDDF lifecycle, input-contract and backward regression tests |
 | `tests/test_licenses.py` | SDDF licensing regression tests, added in this licensing update |
 
 SDDF changes include the detector/head names and integration, subtext banks,
@@ -151,10 +151,14 @@ Importing these packages is not a claim that their entire source is bundled or
 owned by SDDF. If dependency source, wheels, or binaries are redistributed,
 their specific versions and notices must be reviewed and included separately.
 
-The optional `FGCLIP2TextBackbone` delegates to Transformers and can download
-external model code. That remotely downloaded code is not bundled here and is
-not relicensed by this repository. Its model-specific license and execution
-trust requirements need separate review before use or redistribution.
+Unused FGCLIP2 remote-code loading, SDDF reparameterized deployment variants,
+and image-prompt/checkpoint-conversion utilities were removed on 2026-10-11.
+The normal SDDF training and evaluation implementations are retained.
+
+Maintenance changes on 2026-10-11 add hook mode restoration and cache checks,
+deepcopy-safe projector callbacks, isolated neck configuration defaults,
+explicit invalid-input errors, and regression tests. Training text sampling,
+SVD prototype construction, SF-GLU and auxiliary-loss formulas are retained.
 
 The pre-change first-party review covered all 54 Python/shell files under `yolo_world/`,
 `tools/`, `configs/`, and `tests/`, including copyright/source-link searches,

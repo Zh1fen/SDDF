@@ -4,7 +4,7 @@
 # Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
 
 from .yolo_world import YOLOWorldDetector, SimpleYOLOWorldDetector
-from .sddf import RepSDDFDetector, SDDFDetector
+from .sddf import SDDFDetector
 
 __all__ = ['YOLOWorldDetector', 'SimpleYOLOWorldDetector',
-           'SDDFDetector', 'RepSDDFDetector']
+           'SDDFDetector']

@@ -39,6 +39,47 @@ def test_sddf_registry_has_no_legacy_dosod_aliases() -> None:
     assert MODELS.get('DOSODYOLOv8Head_codfinetune') is None
 
 
+@pytest.mark.parametrize('name', [
+    'FGCLIP2TextBackbone',
+    'RepSDDFContrastiveHead',
+    'RepSDDFYOLOv8HeadModule',
+    'RepSDDFYOLOv8HeadModuleDRobotics',
+    'RepSDDFYOLOv8Head',
+    'RepSDDFDetector',
+])
+def test_unused_auxiliary_models_are_not_registered(name: str) -> None:
+    import yolo_world  # noqa: F401
+
+    assert MODELS.get(name) is None
+
+
+def test_unused_auxiliary_tools_are_not_shipped() -> None:
+    from yolo_world.models.detectors import SDDFDetector
+
+    assert not (REPO_ROOT / 'tools' / 'generate_image_prompts.py').exists()
+    assert not (REPO_ROOT / 'tools' / 'reparameterize_yoloworld.py').exists()
+    assert 'deploy' not in SDDFDetector.__dict__
+
+
+def test_test_entry_point_keeps_evaluation_but_rejects_deploy(monkeypatch, capsys) -> None:
+    import runpy
+    import sys
+
+    parse_args = runpy.run_path(str(REPO_ROOT / 'tools' / 'test.py'))['parse_args']
+    monkeypatch.setattr(sys, 'argv', ['test.py', 'config.py', 'checkpoint.pth'])
+    args = parse_args()
+    assert args.show_num == 10
+    assert args.show_max_predictions == 1
+    assert not hasattr(args, 'deploy')
+
+    monkeypatch.setattr(
+        sys, 'argv', ['test.py', 'config.py', 'checkpoint.pth', '--deploy'])
+    with pytest.raises(SystemExit) as error:
+        parse_args()
+    assert error.value.code == 2
+    assert 'unrecognized arguments: --deploy' in capsys.readouterr().err
+
+
 def test_visualization_samples_are_uniformly_distributed() -> None:
     import inspect
     from yolo_world.hooks.sddf_visualization_hook import (

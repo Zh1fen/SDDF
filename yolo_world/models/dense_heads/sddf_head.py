@@ -26,8 +26,7 @@ from mmyolo.registry import MODELS
 from torch import Tensor
 from torch.nn.modules.batchnorm import _BatchNorm
 
-from .sddf_contrastive_head import (RepSDDFContrastiveHead,
-                                    SDDFContrastiveHead)
+from .sddf_contrastive_head import SDDFContrastiveHead
 from .sddf_text_bank import SDDFTextBankMixin
 
 
@@ -64,7 +63,7 @@ class SDDFYOLOv8HeadModule(SDDFTextBankMixin, YOLOv8HeadModule):
         self.freeze_text = freeze_text
 
         self.svd_enable = bool(svd_enable)
-        self.svd_cfg = svd_cfg or dict(
+        self.svd_cfg = copy.deepcopy(svd_cfg) if svd_cfg else dict(
             min_components=3,
             max_components=10,
             variance_threshold=0.95,
@@ -178,12 +177,9 @@ class SDDFYOLOv8HeadModule(SDDFTextBankMixin, YOLOv8HeadModule):
             self.gate_convs_glu.append(
                 nn.Conv2d(1, self.in_channels[i], kernel_size=1, stride=1,
                           padding=0))
-            # 注入一个 getter callable 给 contrast，用于在 forward 时获取最新的 projector
-            if self.num_text_joint_learning_layers > 0:
-                # bind owner self to avoid late-binding in loop
-                contrast.set_projector_getter(lambda owner=self: owner.text_mlp)
-            else:
-                contrast.set_projector_getter(lambda: None)
+            # Bound methods follow their owning head when the model is deep-copied.
+            # Do not register the projector again: keep checkpoint keys unchanged.
+            contrast.set_projector_getter(self._get_text_projector)
 
         proj = torch.arange(self.reg_max, dtype=torch.float)
         self.register_buffer('proj', proj, persistent=False)
@@ -193,6 +189,10 @@ class SDDFYOLOv8HeadModule(SDDFTextBankMixin, YOLOv8HeadModule):
 
         if self.freeze_all:
             self._freeze_all()
+
+    def _get_text_projector(self) -> Optional[nn.ModuleList]:
+        """Return this head's current projector without duplicating parameters."""
+        return self.text_mlp if self.num_text_joint_learning_layers > 0 else None
 
     def _freeze_all(self):
         """Freeze the model."""
@@ -220,7 +220,14 @@ class SDDFYOLOv8HeadModule(SDDFTextBankMixin, YOLOv8HeadModule):
     def forward(self, img_feats: Tuple[Tensor], # 前向传播并返回预测结果
                 txt_feats: Tensor, batch_inputs: Tensor = None) -> Tuple[List]:
         """Forward features from the upstream network."""
-        assert len(img_feats) == self.num_levels
+        if len(img_feats) != self.num_levels:
+            raise ValueError(f'Expected {self.num_levels} image feature levels')
+        if not isinstance(txt_feats, Tensor) or txt_feats.ndim not in (2, 3):
+            raise ValueError('SDDF text features must be a 2D or 3D tensor')
+        if min(txt_feats.shape) <= 0 or txt_feats.shape[-1] != self.text_embed_dims:
+            raise ValueError(
+                f'Invalid SDDF text shape {tuple(txt_feats.shape)}; '
+                f'expected final dimension {self.text_embed_dims}')
 
         #  text embed adaptor
         if self.num_text_joint_learning_layers > 0: # 如果需要联合学习文本特征，则循环多层MLP对text——feats进行逐层处理
@@ -230,15 +237,8 @@ class SDDFYOLOv8HeadModule(SDDFTextBankMixin, YOLOv8HeadModule):
         # 注意：这里在推理阶段支持动态类别数(C)——优先从 txt_feats 的形状推断。
         C = self.num_classes
         D = self.joint_space_dims
-        device = img_feats[0].device
-
-        
-
         w: Tensor
-        if txt_feats is None:
-            # 没有文本，回退为全零（使用配置的 C）
-            w = torch.zeros((1, C, D), device=device, dtype=img_feats[0].dtype)
-        elif txt_feats.dim() == 3:
+        if txt_feats.dim() == 3:
             # 支持多种常见形状：
             # (1, C, D) -> 直接使用，且 C 动态
             # (C, K, D) -> 对 K 平均得到 (C, D)
@@ -272,15 +272,13 @@ class SDDFYOLOv8HeadModule(SDDFTextBankMixin, YOLOv8HeadModule):
                     txt_cls = txt_feats.squeeze(1)
                 w = txt_cls.unsqueeze(0)
             else:
-                # 无法识别形状，回退为全零（使用配置 C）
-                w = txt_feats.new_zeros((1, C, D))
+                raise ValueError(f'Invalid projected text shape: {tuple(txt_feats.shape)}')
         elif txt_feats.dim() == 2:
             # (C, D) -> (1, C, D)，C 动态
             C = txt_feats.shape[0]
             w = txt_feats.unsqueeze(0)
         else:
-            # 其他形状回退为零
-            w = torch.zeros((1, C, D), device=device, dtype=img_feats[0].dtype)
+            raise ValueError(f'Invalid projected text shape: {tuple(txt_feats.shape)}')
 
         w_list = [w for _ in range(self.num_levels)]
         level_ids = list(range(self.num_levels))
@@ -391,275 +389,6 @@ class SDDFYOLOv8HeadModule(SDDFTextBankMixin, YOLOv8HeadModule):
             bbox_preds = bbox_dist_preds.softmax(3).matmul(
                 self.proj.view([-1, 1])).squeeze(-1)
             bbox_preds = bbox_preds.transpose(1, 2).reshape(b, -1, h, w)
-        else:
-            bbox_preds = bbox_dist_preds
-        if self.training:
-            return cls_logit, bbox_preds, bbox_dist_preds
-        else:
-            return cls_logit, bbox_preds
-    
-    
-
-
-@MODELS.register_module()
-class RepSDDFYOLOv8HeadModule(YOLOv8HeadModule):
-    """Head Module for Joint Space YOLOv8
-
-    Args:
-        embed_dims (int): embed dim for text feautures and image features
-        use_bn_head (bool): use batch normalization head
-    """
-
-    def __init__(self,
-                 *args,
-                 text_embed_dims: int,
-                 joint_space_dims: int = 512,
-                 num_classes: int = 80,
-                 **kwargs) -> None:
-        self.text_embed_dims = text_embed_dims
-        self.joint_space_dims = joint_space_dims
-        self.num_classes = num_classes
-        super().__init__(*args, **kwargs, num_classes=num_classes)
-
-    def init_weights(self, prior_prob=0.01):
-        """Initialize the weight and bias of PPYOLOE head."""
-        super().init_weights()
-        for cls_pred, cls_contrast, stride in zip(self.cls_preds,
-                                                  self.cls_contrasts,
-                                                  self.featmap_strides):
-            cls_pred[-1].bias.data[:] = 0.0  # reset bias
-            if hasattr(cls_contrast, 'bias'):
-                nn.init.constant_(
-                    cls_contrast.bias.data,
-                    math.log(5 / self.num_classes / (640 / stride) ** 2))
-
-    def _init_layers(self) -> None:
-        """initialize conv layers in YOLOv8 head."""
-        # Init decouple head
-        self.cls_preds = nn.ModuleList()
-        self.reg_preds = nn.ModuleList()
-        self.cls_contrasts = nn.ModuleList()
-
-        reg_out_channels = max(
-            (16, self.in_channels[0] // 4, self.reg_max * 4))
-        cls_out_channels = max(self.in_channels[0], self.num_classes)
-
-        for i in range(self.num_levels):
-            self.reg_preds.append(
-                nn.Sequential(
-                    ConvModule(in_channels=self.in_channels[i],
-                               out_channels=reg_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    ConvModule(in_channels=reg_out_channels,
-                               out_channels=reg_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    nn.Conv2d(in_channels=reg_out_channels,
-                              out_channels=4 * self.reg_max,
-                              kernel_size=1)))
-            self.cls_preds.append(
-                nn.Sequential(
-                    ConvModule(in_channels=self.in_channels[i],
-                               out_channels=cls_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    ConvModule(in_channels=cls_out_channels,
-                               out_channels=cls_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    nn.Conv2d(in_channels=cls_out_channels,
-                              out_channels=self.joint_space_dims,
-                              kernel_size=1)))
-
-            self.cls_contrasts.append(
-                RepSDDFContrastiveHead(
-                    num_embedding_dims=self.joint_space_dims,
-                    num_classes=self.num_classes
-                )
-            )
-
-        proj = torch.arange(self.reg_max, dtype=torch.float)
-        self.register_buffer('proj', proj, persistent=False)
-
-    def forward(self, img_feats: Tuple[Tensor]) -> Tuple[List]:
-        """Forward features from the upstream network."""
-        assert len(img_feats) == self.num_levels
-
-        return multi_apply(self.forward_single, img_feats, self.cls_preds,
-                           self.reg_preds, self.cls_contrasts)
-
-    def forward_single(self, img_feat: Tensor, cls_pred: nn.ModuleList,
-                       reg_pred: nn.ModuleList,
-                       cls_contrast: nn.ModuleList) -> Tuple:
-        """Forward feature of a single scale level."""
-        b, _, h, w = img_feat.shape
-        cls_embed = cls_pred(img_feat)
-        cls_logit = cls_contrast(cls_embed)
-        bbox_dist_preds = reg_pred(img_feat)
-        if self.reg_max > 1:
-            bbox_dist_preds = bbox_dist_preds.reshape(
-                [-1, 4, self.reg_max, h * w]).permute(0, 3, 1, 2)
-
-            # TODO: The get_flops script cannot handle the situation of
-            #  matmul, and needs to be fixed later
-            # bbox_preds = bbox_dist_preds.softmax(3).matmul(self.proj)
-            bbox_preds = bbox_dist_preds.softmax(3).matmul(
-                self.proj.view([-1, 1])).squeeze(-1)
-            bbox_preds = bbox_preds.transpose(1, 2).reshape(b, -1, h, w)
-        else:
-            bbox_preds = bbox_dist_preds
-        if self.training:
-            return cls_logit, bbox_preds, bbox_dist_preds
-        else:
-            return cls_logit, bbox_preds
-
-
-@MODELS.register_module()
-class RepSDDFYOLOv8HeadModuleDRobotics(YOLOv8HeadModule):
-    """Head Module for Joint Space YOLOv8
-
-    Args:
-        embed_dims (int): embed dim for text feautures and image features
-        use_bn_head (bool): use batch normalization head
-    """
-
-    def __init__(self,
-                 *args,
-                 text_embed_dims: int,
-                 joint_space_dims: int = 512,
-                 num_classes: int = 80,
-                 **kwargs) -> None:
-        self.text_embed_dims = text_embed_dims
-        self.joint_space_dims = joint_space_dims
-        self.num_classes = num_classes
-        super().__init__(*args, **kwargs, num_classes=num_classes)
-
-    def init_weights(self, prior_prob=0.01):
-        """Initialize the weight and bias of PPYOLOE head."""
-        super().init_weights()
-        for cls_pred, cls_contrast, stride in zip(self.cls_preds,
-                                                  self.cls_contrasts,
-                                                  self.featmap_strides):
-            cls_pred[-1].bias.data[:] = 0.0  # reset bias
-            if hasattr(cls_contrast, 'bias'):
-                nn.init.constant_(
-                    cls_contrast.bias.data,
-                    math.log(5 / self.num_classes / (640 / stride) ** 2))
-
-    def _init_layers(self) -> None:
-        """initialize conv layers in YOLOv8 head."""
-        # Init decouple head
-        self.cls_preds = nn.ModuleList()
-        self.reg_preds = nn.ModuleList()
-        self.cls_contrasts = nn.ModuleList()
-
-        reg_out_channels = max(
-            (16, self.in_channels[0] // 4, self.reg_max * 4))
-        cls_out_channels = self.in_channels[0]
-
-        for i in range(self.num_levels):
-            self.reg_preds.append(
-                nn.Sequential(
-                    ConvModule(in_channels=self.in_channels[i],
-                               out_channels=reg_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    ConvModule(in_channels=reg_out_channels,
-                               out_channels=reg_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    nn.Conv2d(in_channels=reg_out_channels,
-                              out_channels=4 * self.reg_max,
-                              kernel_size=1)))
-            self.cls_preds.append(
-                nn.Sequential(
-                    ConvModule(in_channels=self.in_channels[i],
-                               out_channels=cls_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    ConvModule(in_channels=cls_out_channels,
-                               out_channels=cls_out_channels,
-                               kernel_size=3,
-                               stride=1,
-                               padding=1,
-                               norm_cfg=self.norm_cfg,
-                               act_cfg=self.act_cfg),
-                    nn.Conv2d(in_channels=cls_out_channels,
-                              out_channels=self.joint_space_dims,
-                              kernel_size=1)))
-
-            self.cls_contrasts.append(
-                RepSDDFContrastiveHead(
-                    num_embedding_dims=self.joint_space_dims,
-                    num_classes=self.num_classes
-                )
-            )
-
-        proj = torch.arange(self.reg_max, dtype=torch.float)
-        self.register_buffer('proj', proj, persistent=False)
-        self.proj_conv = nn.Conv2d(
-            in_channels=self.reg_max, out_channels=1, kernel_size=1,
-            padding=0, bias=False)
-        self.proj_conv.weight.data = proj[None, :, None, None]
-        self.proj_conv.weight.requires_grad = False
-
-    def forward(self, img_feats: Tuple[Tensor]) -> Tuple[List]:
-        """Forward features from the upstream network."""
-        assert len(img_feats) == self.num_levels
-
-        return multi_apply(self.forward_single, img_feats, self.cls_preds,
-                           self.reg_preds, self.cls_contrasts)
-
-    def forward_single(self, img_feat: Tensor, cls_pred: nn.ModuleList,
-                       reg_pred: nn.ModuleList,
-                       cls_contrast: nn.ModuleList) -> Tuple:
-        """Forward feature of a single scale level."""
-        b, _, h, w = img_feat.shape
-        cls_embed = cls_pred(img_feat)
-        cls_logit = cls_contrast(cls_embed)
-        bbox_dist_preds = reg_pred(img_feat)
-        if self.reg_max > 1:
-            # RDK X5-friendly distribution projection.
-            bbox_dist_preds_0 = bbox_dist_preds[:, 0:self.reg_max, :, :]
-            bbox_dist_preds_1 = bbox_dist_preds[:, self.reg_max:2 * self.reg_max, :, :]
-            bbox_dist_preds_2 = bbox_dist_preds[:, 2 * self.reg_max:3 * self.reg_max, :, :]
-            bbox_dist_preds_3 = bbox_dist_preds[:, 3 * self.reg_max:4 * self.reg_max, :, :]
-
-            bbox_dist_preds_0 = bbox_dist_preds_0.softmax(1)
-            bbox_dist_preds_1 = bbox_dist_preds_1.softmax(1)
-            bbox_dist_preds_2 = bbox_dist_preds_2.softmax(1)
-            bbox_dist_preds_3 = bbox_dist_preds_3.softmax(1)
-            bbox_dist_preds_0 = self.proj_conv(bbox_dist_preds_0)
-            bbox_dist_preds_1 = self.proj_conv(bbox_dist_preds_1)
-            bbox_dist_preds_2 = self.proj_conv(bbox_dist_preds_2)
-            bbox_dist_preds_3 = self.proj_conv(bbox_dist_preds_3)
-
-            bbox_preds = torch.concat([
-                bbox_dist_preds_0, bbox_dist_preds_1, bbox_dist_preds_2,
-                bbox_dist_preds_3
-            ], dim=1)
         else:
             bbox_preds = bbox_dist_preds
         if self.training:
@@ -1151,20 +880,3 @@ class SDDFYOLOv8Head(YOLOv8Head):
 
             results_list.append(results)
         return results_list
-
-
-@MODELS.register_module()
-class RepSDDFYOLOv8Head(YOLOv8Head):
-    """
-     Joint Space YOLOv8 Head, a reparameterization reform
-    """
-
-    def __init__(self, world_size=-1, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
-        self.world_size = world_size
-
-    """YOLO World v8 head."""
-
-    def forward(self, img_feats: Tuple[Tensor]) -> Tuple[List]:
-        """Forward features from the upstream network."""
-        return self.head_module(img_feats)

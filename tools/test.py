@@ -52,10 +52,6 @@ def parse_args():
     parser.add_argument(
         '--show', action='store_true', help='show prediction results')
     parser.add_argument(
-        '--deploy',
-        action='store_true',
-        help='Switch model to deployment mode')
-    parser.add_argument(
         '--show-dir',
         default='vis_data/detections',
         help='directory where painted images will be saved. '
@@ -144,9 +140,6 @@ def main():
             nms_iou_threshold=args.show_nms_iou_thr,
             score_thr=0.0,
         )
-
-    if args.deploy:
-        cfg.custom_hooks.append(dict(type='SwitchToDeployHook'))
 
     # add `format_only` and `outfile_prefix` into cfg
     if args.json_prefix is not None:

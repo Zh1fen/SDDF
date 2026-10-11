@@ -31,7 +31,7 @@ num_text_joint_learning_layers = 3
 
 base_lr = 2e-4
 weight_decay = 0.05
-train_batch_size_per_gpu = 8
+train_batch_size_per_gpu = 4
 num_workers = 32
 persistent_workers = False
 

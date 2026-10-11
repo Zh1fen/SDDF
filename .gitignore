@@ -19,3 +19,4 @@ weights/
 openai/
 .pytest_cache/
 .dist_test
+/models/

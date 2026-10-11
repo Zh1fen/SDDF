@@ -29,7 +29,7 @@ text_channels = 512
 joint_space_dims = text_channels
 num_text_joint_learning_layers = 3
 
-base_lr = 5e-5
+base_lr = 2e-4
 weight_decay = 0.05
 train_batch_size_per_gpu = 4
 num_workers = 32
@@ -279,7 +279,7 @@ optim_wrapper = dict(
             'backbone.text_model': dict(lr_mult=0.01),
             'backbone': dict(lr_mult=0.5),
             'neck': dict(lr_mult=0.5),
-            'head_module.text_mlp': dict(lr_mult=0.1),
+            'head_module.text_mlp': dict(lr_mult=0.01),
             'logit_scale': dict(weight_decay=0.0)
         },
     ),

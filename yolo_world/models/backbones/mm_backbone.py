@@ -28,17 +28,18 @@ class HuggingVisionBackbone(BaseModule):
         super().__init__(init_cfg=init_cfg)
 
         self.norm_eval = norm_eval
+        self.out_indices = tuple(out_indices)
         self.frozen_modules = frozen_modules
         self.model = AutoModel.from_pretrained(model_name)
 
         self._freeze_modules()
 
     def forward(self, image: Tensor) -> Tuple[Tensor]:
-        encoded_dict = self.image_model(pixel_values=image,
+        encoded_dict = self.model(pixel_values=image,
                                         output_hidden_states=True)
         hidden_states = encoded_dict.hidden_states
         img_feats = encoded_dict.get('reshaped_hidden_states', hidden_states)
-        img_feats = [img_feats[i] for i in self.image_out_indices]
+        img_feats = [img_feats[i] for i in self.out_indices]
         return tuple(img_feats)
 
     def _freeze_modules(self):
@@ -58,6 +59,7 @@ class HuggingVisionBackbone(BaseModule):
                 # trick: eval have effect on BatchNorm only
                 if isinstance(m, _BatchNorm):
                     m.eval()
+        return self
 
 
 @MODELS.register_module()
@@ -230,42 +232,3 @@ class MultiModalYOLOBackbone(BaseModule):
 
     def forward_image(self, image: Tensor) -> Tuple[Tensor]:
         return self.image_model(image)
-
-@MODELS.register_module()
-class FGCLIP2TextBackbone(BaseModule):
-    def __init__(self, model_name: str, frozen_modules: Sequence[str] = (), init_cfg: OptMultiConfig = None):
-        super().__init__(init_cfg=init_cfg)
-        from transformers import AutoTokenizer, AutoModelForCausalLM
-        # 更稳健：禁用 fast 版分词器，保留 trust_remote_code
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            model_name, trust_remote_code=True, use_fast=False
-        )
-        self.model = AutoModelForCausalLM.from_pretrained(model_name, trust_remote_code=True)
-        self.frozen_modules = frozen_modules
-        self._freeze_modules()
-
-    def forward(self, text: List[List[str]], walk_type: str = "box", max_length: int = 64) -> torch.Tensor:
-        num_per_batch = [len(t) for t in text]
-        assert max(num_per_batch) == min(num_per_batch), 'number of sequences not equal in batch'
-        text = list(itertools.chain(*text))
-        caption_input = self.tokenizer(
-            text, padding="max_length", max_length=max_length, truncation=True, return_tensors="pt"
-        ).to(self.model.device)
-        with torch.no_grad():
-            feats = self.model.get_text_features(**caption_input, walk_type=walk_type)
-            feats = feats / feats.norm(p=2, dim=-1, keepdim=True)
-        feats = feats.reshape(-1, num_per_batch[0], feats.shape[-1])
-        return feats
-
-    def _freeze_modules(self):
-        for name, module in self.model.named_modules():
-            for frozen_name in self.frozen_modules:
-                if name.startswith(frozen_name):
-                    module.eval()
-                    for param in module.parameters():
-                        param.requires_grad = False
-                    break
-
-    def train(self, mode=True):
-        super().train(mode)
-        self._freeze_modules()
