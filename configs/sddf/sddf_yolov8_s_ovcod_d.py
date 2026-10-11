@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Yifeng Zhan and the SDDF contributors.
+# SPDX-License-Identifier: GPL-3.0-only
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 _base_ = '../../third_party/mmyolo/configs/yolov8/yolov8_s_syncbn_fast_8xb16-500e_coco.py'
 
 custom_imports = dict(
@@ -69,7 +74,7 @@ model = dict(
 )
 
 # Text prompts and pipelines.
-class_text_path = 'data/OVCOD_RAN/texts/generated_class_texts_id.json'
+class_text_path = 'data/OVCOD-D/texts/generated_class_texts_id.json'
 
 text_transform = [
     dict(
@@ -155,10 +160,10 @@ test_pipeline = [
 ]
 
 # OVCOD-D data paths.
-train_ann = 'data/OVCOD_RAN/annotations/train.json'
-val_ann = 'data/OVCOD_RAN/annotations/test.json'
-train_img_prefix = 'data/OVCOD_RAN/images/train/'
-val_img_prefix = 'data/OVCOD_RAN/images/test/'
+train_ann = 'data/OVCOD-D/annotations/train.json'
+val_ann = 'data/OVCOD-D/annotations/test.json'
+train_img_prefix = 'data/OVCOD-D/images/train/'
+val_img_prefix = 'data/OVCOD-D/images/test/'
 
 train_dataloader = dict(
     batch_size=train_batch_size_per_gpu,

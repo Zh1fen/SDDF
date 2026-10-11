@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
+# Adapted for SDDF from YOLO-World.
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 
 CONFIG=$1
 GPUS=$2
 NNODES=${NNODES:-1}
 NODE_RANK=${NODE_RANK:-0}
-PORT=${MASTER_PORT:-29501}
+PORT=${MASTER_PORT:-29502}
 MASTER_ADDR=${MASTER_ADDR:-"127.0.0.1"}
 SDDF_ROOT=$(realpath "$(dirname "$0")/..")
 

@@ -9,5 +9,13 @@ AGENTS.md
 work_dirs
 .vscode/
 weights/
-third_party/
+# Bundle the local MMYOLO configuration snapshot and provenance notice only.
+/third_party/*
+!/third_party/mmyolo/
+/third_party/mmyolo/*
+!/third_party/mmyolo/configs/
+!/third_party/mmyolo/LICENSE
+!/third_party/THIRD_PARTY_NOTICES.md
 openai/
+.pytest_cache/
+.dist_test

@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Yifeng Zhan and the SDDF contributors.
+# SPDX-License-Identifier: GPL-3.0-only
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 from pathlib import Path
 
 import pytest
@@ -32,3 +37,60 @@ def test_sddf_registry_has_no_legacy_dosod_aliases() -> None:
     assert MODELS.get('SDDFYOLOv8HeadModule') is not None
     assert MODELS.get('DOSODDetector') is None
     assert MODELS.get('DOSODYOLOv8Head_codfinetune') is None
+
+
+def test_visualization_samples_are_uniformly_distributed() -> None:
+    import inspect
+    from yolo_world.hooks.sddf_visualization_hook import (
+        SDDFLocalVisualizer, SDDFVisualizationHook)
+
+    parameters = inspect.signature(SDDFVisualizationHook).parameters
+    assert parameters['max_samples'].default == 10
+    assert parameters['max_predictions'].default == 1
+    assert SDDFLocalVisualizer._format_prediction_label(
+        'Insect', 0.62849) == 'Insect: 0.628'
+    indices = SDDFVisualizationHook._uniform_indices(total=100, count=5)
+    assert indices == {0, 25, 50, 74, 99}
+    assert SDDFVisualizationHook._uniform_indices(total=3, count=-1) == {
+        0, 1, 2
+    }
+
+
+def test_visualization_limits_predictions_without_mutating_results() -> None:
+    import torch
+    from mmengine.structures import InstanceData
+    from mmdet.structures import DetDataSample
+    from yolo_world.hooks.sddf_visualization_hook import SDDFVisualizationHook
+
+    sample = DetDataSample()
+    sample.pred_instances = InstanceData(
+        scores=torch.tensor([0.2, 0.9, 0.8, 0.7]),
+        labels=torch.tensor([0, 1, 2, 3]),
+        bboxes=torch.tensor([
+            [0.0, 0.0, 1.0, 1.0],
+            [10.0, 10.0, 20.0, 20.0],
+            [30.0, 30.0, 40.0, 40.0],
+            [50.0, 50.0, 60.0, 60.0],
+        ]),
+    )
+
+    visual_sample = SDDFVisualizationHook._prepare_visualization_sample(
+        sample, max_predictions=2)
+
+    assert len(sample.pred_instances) == 4
+    assert visual_sample.pred_instances.labels.tolist() == [1, 2]
+
+
+def test_subtext_bank_is_injected_for_all_evaluation_entry_points() -> None:
+    from yolo_world.hooks.subtext_inject_hook import SubTextBankInjectHook
+
+    hook = SubTextBankInjectHook(class_text_path='unused.json')
+    calls = []
+    hook._maybe_inject = calls.append
+    runner = object()
+
+    hook.before_train(runner)
+    hook.before_val(runner)
+    hook.before_test(runner)
+
+    assert calls == [runner, runner, runner]

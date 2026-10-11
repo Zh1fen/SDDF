@@ -1,4 +1,10 @@
 # Copyright (c) Tencent Inc. All rights reserved.
+# Copyright (c) 2026 Yifeng Zhan and the SDDF contributors.
+# SPDX-License-Identifier: GPL-3.0-only
+# Derived from DOSOD and YOLO-World; adapted for SDDF.
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 from typing import List, Tuple, Union
 import torch
 from torch import Tensor

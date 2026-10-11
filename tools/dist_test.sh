@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Adapted for SDDF from YOLO-World.
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 CONFIG=$1
 CHECKPOINT=$2
 GPUS=$3

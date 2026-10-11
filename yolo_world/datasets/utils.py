@@ -1,4 +1,8 @@
 # Copyright (c) OpenMMLab. All rights reserved.
+# Adapted for SDDF from YOLO-World / OpenMMLab.
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 from typing import Sequence
 
 import torch

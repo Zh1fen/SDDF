@@ -1,3 +1,8 @@
+# Copyright (c) 2026 Yifeng Zhan and the SDDF contributors.
+# SPDX-License-Identifier: GPL-3.0-only
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 import json
 from typing import Dict, List, Optional, Tuple
 
@@ -35,6 +40,14 @@ class SubTextBankInjectHook(Hook):
         self._cached_device = None
 
     def before_train(self, runner) -> None:
+        self._maybe_inject(runner)
+
+    def before_val(self, runner) -> None:
+        """Inject the text bank when validation runs without training first."""
+        self._maybe_inject(runner)
+
+    def before_test(self, runner) -> None:
+        """Inject the text bank for standalone offline evaluation."""
         self._maybe_inject(runner)
 
     def _get_dataset_and_classes(self, runner) -> Tuple[Optional[object], Optional[List[str]]]:

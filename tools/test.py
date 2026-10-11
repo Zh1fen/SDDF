@@ -1,10 +1,18 @@
 # Copyright (c) OpenMMLab. All rights reserved.
+# Adapted for SDDF from YOLO-World / OpenMMLab.
+# SDDF licensing/provenance notice updated on 2026-10-11.
+# Applicable terms and sources: see LICENSE and third_party/THIRD_PARTY_NOTICES.md.
+
 import argparse
 import os
 import os.path as osp
 import sys
 
-from mmdet.engine.hooks.utils import trigger_visualization_hook
+# Required by CUDA matrix multiplication when the config enables deterministic
+# algorithms. Keep the direct ``python tools/test.py`` entry point consistent
+# with ``tools/dist_test.sh`` while respecting an explicit user setting.
+os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
+
 from mmengine.config import Config, ConfigDict, DictAction
 from mmengine.evaluator import DumpResults
 from mmengine.runner import Runner
@@ -15,6 +23,8 @@ if REPO_ROOT not in sys.path:
 
 from mmyolo.registry import RUNNERS
 from mmyolo.utils import is_metainfo_lower
+from yolo_world.hooks.sddf_visualization_hook import (  # noqa: F401
+    SDDFLocalVisualizer, SDDFVisualizationHook)
 
 # TODO: support fuse_conv_bn
 def parse_args():
@@ -47,9 +57,31 @@ def parse_args():
         help='Switch model to deployment mode')
     parser.add_argument(
         '--show-dir',
+        default='vis_data/detections',
         help='directory where painted images will be saved. '
-        'If specified, it will be automatically saved '
-        'to the work_dir/timestamp/show_dir')
+        'Relative paths are saved under work_dir/timestamp. '
+        'Defaults to vis_data/detections.')
+    parser.add_argument(
+        '--show-num',
+        type=int,
+        default=10,
+        help='maximum number of uniformly sampled test images to save; '
+        'use a non-positive value to save all images')
+    parser.add_argument(
+        '--show-max-predictions',
+        type=int,
+        default=1,
+        help='maximum number of highest-scoring predictions drawn per image; '
+        'use a non-positive value to draw every prediction')
+    parser.add_argument(
+        '--show-nms-iou-thr',
+        type=float,
+        default=0.5,
+        help='class-agnostic NMS IoU threshold used only for visualization')
+    parser.add_argument(
+        '--no-save-vis',
+        action='store_true',
+        help='disable the default test visualization output')
     parser.add_argument(
         '--wait-time', type=float, default=2, help='the interval of show (s)')
     parser.add_argument(
@@ -69,6 +101,8 @@ def parse_args():
         help='job launcher')
     parser.add_argument('--local_rank', '--local-rank', type=int, default=0)
     args = parser.parse_args()
+    if args.no_save_vis:
+        args.show_dir = None
     if 'LOCAL_RANK' not in os.environ:
         os.environ['LOCAL_RANK'] = str(args.local_rank)
     return args
@@ -97,7 +131,19 @@ def main():
     cfg.load_from = args.checkpoint
 
     if args.show or args.show_dir:
-        cfg = trigger_visualization_hook(cfg, args)
+        cfg.visualizer.type = 'SDDFLocalVisualizer'
+        visualization_hook = cfg.default_hooks['visualization']
+        visualization_hook.update(
+            type='SDDFVisualizationHook',
+            draw=True,
+            show=args.show,
+            wait_time=args.wait_time,
+            test_out_dir=args.show_dir,
+            max_samples=args.show_num,
+            max_predictions=args.show_max_predictions,
+            nms_iou_threshold=args.show_nms_iou_thr,
+            score_thr=0.0,
+        )
 
     if args.deploy:
         cfg.custom_hooks.append(dict(type='SwitchToDeployHook'))
