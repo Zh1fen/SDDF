@@ -171,9 +171,6 @@ bash tools/dist_test.sh configs/sddf/sddf_yolov8_l_ovcod_d.py \
 
 Pass `--no-save-vis` to run evaluation without saving detection images.
 
-This release supports SDDF training and offline evaluation, including detection
-visualization. Reparameterized deployment and export are not provided.
-
 The sub-description bank is a runtime cache, not part of the checkpoint
 `state_dict`. `SubTextBankInjectHook` rebuilds it for training, validation, and
 standalone testing from `class_text_path`. A model used outside these runners
@@ -189,6 +186,12 @@ Run the smoke test:
 pip install -r requirements-dev.txt
 pytest -q
 ```
+
+## Deploy on RDK X5
+
+To try SDDF on the board, download the [precompiled release](https://github.com/Zh1fen/SDDF-RDKX5/releases/latest). It includes SDDF-S/M/L in mixed precision, INT8, and INT16-priority variants, with a web demo and five example images.
+
+To deploy a model you trained, pick the `.pth` checkpoint from `work_dirs/` and use the matching S, M, or L recipe. The [deployment guide](https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/deploy.md) walks through exporting to ONNX, compiling a BIN for the board, running the demo, and measuring AP and FPS.
 
 ## License and Third-Party Code
 
