@@ -1,0 +1,3 @@
+[submodule "deployment/rdkx5"]
+	path = deployment/rdkx5
+	url = https://github.com/Zh1fen/SDDF-RDKX5.git

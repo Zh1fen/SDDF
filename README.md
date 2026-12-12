@@ -8,7 +8,16 @@
 [![Models](https://img.shields.io/badge/Models-HuggingFace-yellow.svg)](https://huggingface.co/Zhan1fen/SDDF)
 [![Models](https://img.shields.io/badge/Models-ModelScope-green.svg)](https://www.modelscope.cn/models/yifengzhan/SDDF)
 
+**SDDF on the Edge** &nbsp; · &nbsp; [Training to deployment](docs/training-to-edge.md) · [中文全流程指南](docs/training-to-edge.zh-CN.md) · [RDK X5 results](#rdk-x5-results)
+
+<p align="center">
+  <a href="https://github.com/Zh1fen/SDDF-RDKX5/raw/main/docs/rdkx5-demo.mp4"><img src="assets/rdkx5-demo.gif" width="608" alt="SDDF-S locates camouflaged wildlife on RDK X5"></a>
+  <br>
+  <a href="https://github.com/Zh1fen/SDDF-RDKX5/raw/main/docs/rdkx5-demo.mp4"><strong>▶ Watch the field demo · 0:57</strong></a> &nbsp; · &nbsp; SDDF-S · INT8 + INT16 · <a href="https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/release.md#footage">Footage credits</a>
+</p>
+
 > **🚧 Update:**
+> - **[2026/12/11]:** [SDDF-RDKX5](https://github.com/Zh1fen/SDDF-RDKX5) adds ONNX export, quantization, a web demo, and AP/FPS benchmarks on RDK X5. [Download the nine prebuilt BINs for SDDF-S/M/L](https://github.com/Zh1fen/SDDF-RDKX5/releases/latest).
 > - **[2026/10/12]:** SDDF training and evaluation code updated. SDDF-S/M/L checkpoints uploaded to [Hugging Face](https://huggingface.co/Zhan1fen/SDDF) and [ModelScope](https://www.modelscope.cn/models/yifengzhan/SDDF)!
 > - **[2026/04/13]:** The OVCOD-D benchmark dataset is released on [Hugging Face](https://huggingface.co/datasets/Zhan1fen/OVCOD-D) and [ModelScope](https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D)!
 > - **[2026/03/25]:** Repository created. Our paper has been accepted by CVPR 2026! [**[ArXiv Paper]**](http://arxiv.org/abs/2603.26109)
@@ -192,6 +201,34 @@ pytest -q
 To try SDDF on the board, download the [precompiled release](https://github.com/Zh1fen/SDDF-RDKX5/releases/latest). It includes SDDF-S/M/L in mixed precision, INT8, and INT16-priority variants, with a web demo and five example images.
 
 To deploy a model you trained, pick the `.pth` checkpoint from `work_dirs/` and use the matching S, M, or L recipe. The [deployment guide](https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/deploy.md) walks through exporting to ONNX, compiling a BIN for the board, running the demo, and measuring AP and FPS.
+
+### RDK X5 results
+
+We evaluated the original PyTorch checkpoints and mixed-precision BINs on the same 4,354 OVCOD-D test images. FPS measures throughput for one BIN on the board.
+
+| Model | PyTorch AP (retested) | RDK X5 mixed-precision AP | FPS (1 worker) | FPS (8 workers) |
+| --- | ---: | ---: | ---: | ---: |
+| SDDF-S | 48.64 | 46.21 | 21.63 | 23.05 |
+| SDDF-M | 54.61 | 50.76 | 15.31 | 16.01 |
+| SDDF-L | 57.33 | 56.25 | 10.58 | 10.91 |
+
+### Build and benchmark SDDF-S
+
+Run these commands from the **SDDF root** on x86-64 Linux or WSL 2 with Docker. Install `rsync` on both machines. Set `PTH` to your checkpoint and `BOARD` to your SSH address.
+
+```bash
+git submodule update --init deployment/rdkx5
+RDK=deployment/rdkx5
+PTH=work_dirs/sddf_yolov8_s_ovcod_d/your_checkpoint.pth
+BOARD=user@192.168.1.50
+
+bash "$RDK/recipes/prepare.sh"
+bash "$RDK/recipes/sddf/build.sh" s "$PTH"
+bash "$RDK/recipes/deploy_board.sh" "$BOARD" s
+bash "$RDK/recipes/sddf/evaluate.sh" "$BOARD" s
+```
+
+Open `deployment/rdkx5/results/evaluation/s/run-*/metrics.json` for AP, FPS and latency. The [English guide](docs/training-to-edge.md) and [中文指南](docs/training-to-edge.zh-CN.md) walk through training, ONNX export, quantization and video inference.
 
 ## License and Third-Party Code
 
