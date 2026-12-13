@@ -19,3 +19,5 @@ CC BY-SA 3.0 NL https://creativecommons.org/licenses/by-sa/3.0/nl/
 
 OVCOD-D evaluation samples from https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D
 SDDF results https://github.com/Zh1fen/SDDF
+
+Grid and class challenges show per-query results. RDK X5 board geometry from the project owner’s system dashboard. Custom illustrative materials and circuit animation.

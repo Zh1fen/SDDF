@@ -15,7 +15,7 @@
 <p align="center">
   <a href="assets/sddf-overview.mp4"><img src="assets/sddf-overview.webp" width="704" alt="SDDF locates camouflaged animals and shows how the model focuses on them"></a>
   <br>
-  <a href="assets/sddf-overview.mp4"><strong>▶ Watch in HD with sound · 0:56</strong></a>
+  <a href="assets/sddf-overview.mp4"><strong>▶ Watch in HD with sound · 1:00</strong></a>
 </p>
 
 > **🚧 Update:**
