@@ -8,12 +8,14 @@
 [![Models](https://img.shields.io/badge/Models-HuggingFace-yellow.svg)](https://huggingface.co/Zhan1fen/SDDF)
 [![Models](https://img.shields.io/badge/Models-ModelScope-green.svg)](https://www.modelscope.cn/models/yifengzhan/SDDF)
 
-**SDDF on the Edge** &nbsp; · &nbsp; [Training to deployment](docs/training-to-edge.md) · [中文全流程指南](docs/training-to-edge.zh-CN.md) · [RDK X5 results](#rdk-x5-results)
+<p align="center">
+  <a href="#-main-results">Results</a> · <a href="#-qualitative-results">Examples</a> · <a href="#training-and-evaluation">Training &amp; evaluation</a> · <a href="#deploy-on-rdk-x5">RDK X5</a> · <a href="docs/training-to-edge.md">Full guide</a> / <a href="docs/training-to-edge.zh-CN.md">中文指南</a>
+</p>
 
 <p align="center">
-  <a href="https://github.com/Zh1fen/SDDF-RDKX5/raw/main/docs/rdkx5-demo.mp4"><img src="assets/rdkx5-demo.gif" width="608" alt="SDDF-S locates camouflaged wildlife on RDK X5"></a>
+  <a href="assets/sddf-overview.mp4"><img src="assets/sddf-overview.webp" width="704" alt="SDDF locates camouflaged animals and shows how the model focuses on them"></a>
   <br>
-  <a href="https://github.com/Zh1fen/SDDF-RDKX5/raw/main/docs/rdkx5-demo.mp4"><strong>▶ Watch the field demo · 0:57</strong></a> &nbsp; · &nbsp; SDDF-S · INT8 + INT16 · <a href="https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/release.md#footage">Footage credits</a>
+  <a href="assets/sddf-overview.mp4"><strong>▶ Watch in HD with sound · 0:56</strong></a>
 </p>
 
 > **🚧 Update:**

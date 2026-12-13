@@ -1,0 +1,21 @@
+SDDF | Media attribution
+Excerpts trimmed, resized, re-edited with original music and overlaid with model results and graphics. Adapted excerpts retain the licenses below.
+
+Nightjar at the nest — Marc Plomp, Natuur Digitaal · Stichting Natuurbeelden
+https://commons.wikimedia.org/wiki/File:Nachtzwaluw_met_nest_met_ei_en_jongen-4961823.webm
+CC BY-SA 3.0 NL https://creativecommons.org/licenses/by-sa/3.0/nl/
+
+Curlew in grass — Maoileann
+https://commons.wikimedia.org/wiki/File:Curlew_Camouflage-1012650,_Dingle_Peninsula,_Co._Kerry,_Ireland.webm
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+Red band-winged grasshoppers — Wolfgang Forstmeier
+https://commons.wikimedia.org/wiki/File:Oedipoda_germanica_--_Rotfl%C3%BCgelige_%C3%96dlandschrecke_--_Red_Band-winged_Grasshopper.webm
+CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+
+Nightjar at rest — Marc Plomp, Natuur Digitaal · Stichting Natuurbeelden
+https://commons.wikimedia.org/wiki/File:Nachtzwaluw_op_tak_of_prikkeldraad-4961792.webm
+CC BY-SA 3.0 NL https://creativecommons.org/licenses/by-sa/3.0/nl/
+
+OVCOD-D evaluation samples from https://www.modelscope.cn/datasets/yifengzhan/OVCOD-D
+SDDF results https://github.com/Zh1fen/SDDF
