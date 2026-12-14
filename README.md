@@ -210,9 +210,11 @@ We evaluated the original PyTorch checkpoints and mixed-precision BINs on the sa
 
 | Model | PyTorch AP (retested) | RDK X5 mixed-precision AP | FPS (1 worker) | FPS (8 workers) |
 | --- | ---: | ---: | ---: | ---: |
-| SDDF-S | 48.64 | 46.21 | 21.63 | 23.05 |
-| SDDF-M | 54.61 | 50.76 | 15.31 | 16.01 |
-| SDDF-L | 57.33 | 56.25 | 10.58 | 10.91 |
+| SDDF-S | 48.64 | 46.21 | 21.62 | 23.05 |
+| SDDF-M | 54.61 | 50.76 | 15.30 | 16.00 |
+| SDDF-L | 57.33 | 56.25 | 10.58 | 10.92 |
+
+The [full benchmark report](https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/evaluation.html) compares all nine BINs. To compile all three profiles from a single ONNX graph, add `--precision all` to the build command below.
 
 ### Build and benchmark SDDF-S
 

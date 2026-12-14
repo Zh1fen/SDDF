@@ -93,6 +93,14 @@ bash "$RDK/recipes/sddf/build.sh" "$SIZE" "$PTH"
 | `output/sddf-s-sf-glu-bpu.bin` | 上板推理和评测 |
 | `build.log` | 查看导出、校准和编译记录 |
 
+导出时，脚本用 BPU 支持的运算重写 SF-GLU 峰值选择。三档精度共用这份 ONNX，编出来的每个 BIN 都只有一个 BPU 子图。打开 `graph.json` 可以查看节点数和实际位宽。
+
+默认编译混合精度。要用自己的权重同时编出三档，把上面的编译命令换成这一条。
+
+```bash
+bash "$RDK/recipes/sddf/build.sh" "$SIZE" "$PTH" --precision all
+```
+
 ## 4. 上板试跑图片和视频
 
 在编译机的同一个终端里，把 `BOARD` 改成平时登录 RDK 的用户名和 IP。板子使用 RDK OS 自带的 Python 和 BPU 运行时。
@@ -114,8 +122,17 @@ BIN="$PWD/$RDK/build/sddf-$SIZE/output/sddf-$SIZE-sf-glu-bpu.bin"
 bash "$RDK/recipes/sddf/evaluate.sh" "$BOARD" "$SIZE" "$BIN"
 ```
 
+如果编了三档，接着测 INT8 和 INT16 优先版。
+
+```bash
+for q in int8 int16; do
+  BIN="$PWD/$RDK/build/sddf-$SIZE/$q/output/sddf-$SIZE-$q.bin"
+  bash "$RDK/recipes/sddf/evaluate.sh" "$BOARD" "$SIZE" "$BIN" || break
+done
+```
+
 脚本第一次会准备测试数据。板子跑完 OVCOD-D 的 4,354 张测试图，电脑回收预测并计算 87 类的 LVIS bbox AP。测速用同一张 640×640 NV12 图，分别测 1 和 8 个 worker，每种设置跑两轮，每轮预热 8 帧、计时 200 帧。这里的 FPS 是同一个 BIN 的推理吞吐量。
 
 结束时终端会打印本次结果目录。以 S 为例，打开 `deployment/rdkx5/results/evaluation/s/run-*/metrics.json` 看 AP、FPS 和延迟。和第 2 步比较时，把两边的 AP 换成同一单位，例如 0.4864 对应 48.64 点。
 
-用发布的 SDDF-S 权重复测时，项目记录的 PyTorch AP 是 **48.64**，混合精度 BIN AP 是 **46.21**，板端吞吐量是 **21.63 FPS（1 worker）** 和 **23.05 FPS（8 workers）**。M、L 和其他量化档的结果在[完整评测报告](https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/evaluation.html)里，下载 HTML 后用浏览器打开即可。
+用发布的 SDDF-S 权重复测时，项目记录的 PyTorch AP 是 **48.64**，混合精度 BIN AP 是 **46.21**，板端吞吐量是 **21.62 FPS（1 worker）** 和 **23.05 FPS（8 workers）**。M、L 和其他量化档的结果在[完整评测报告](https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/evaluation.html)里，下载 HTML 后用浏览器打开即可。

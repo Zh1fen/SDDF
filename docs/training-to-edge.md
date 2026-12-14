@@ -93,6 +93,14 @@ For SDDF-S, look in `deployment/rdkx5/build/sddf-s/`.
 | `output/sddf-s-sf-glu-bpu.bin` | The model for inference and evaluation on the board |
 | `build.log` | Export, calibration, and compilation logs |
 
+All three profiles use the same ONNX graph. Before quantization, the exporter rewrites the SF-GLU peak selection with BPU-supported operations, so each BIN runs as one BPU subgraph. Check `graph.json` for the node counts and bit widths.
+
+To build all three from your checkpoint, use this command in place of the default mixed-precision build.
+
+```bash
+bash "$RDK/recipes/sddf/build.sh" "$SIZE" "$PTH" --precision all
+```
+
 ## 4. Try images and video on the board
 
 In the same terminal on the build machine, set `BOARD` to your SSH username and the board’s IP address. The board uses the system Python and BPU runtime supplied with RDK OS.
@@ -114,10 +122,19 @@ BIN="$PWD/$RDK/build/sddf-$SIZE/output/sddf-$SIZE-sf-glu-bpu.bin"
 bash "$RDK/recipes/sddf/evaluate.sh" "$BOARD" "$SIZE" "$BIN"
 ```
 
+To benchmark the other two BINs from the same build, run both commands in order.
+
+```bash
+for q in int8 int16; do
+  BIN="$PWD/$RDK/build/sddf-$SIZE/$q/output/sddf-$SIZE-$q.bin"
+  bash "$RDK/recipes/sddf/evaluate.sh" "$BOARD" "$SIZE" "$BIN" || break
+done
+```
+
 The script prepares the test data on the first run. The board processes all 4,354 OVCOD-D test images, then the build machine collects the predictions and computes LVIS bounding-box AP across 87 classes.
 
 The throughput test runs the same BIN on a single 640×640 NV12 image with 1 and 8 workers. Each setting runs twice, with 8 warm-up frames and 200 timed frames per round.
 
 The terminal prints the results directory. For SDDF-S, open `deployment/rdkx5/results/evaluation/s/run-*/metrics.json` to see AP, FPS, and latency. Compare AP with step 2 on the same scale. For example, 0.4864 is 48.64 AP points.
 
-With the released SDDF-S checkpoint, we measured **48.64 AP** in PyTorch and **46.21 AP** with the mixed-precision BIN. The RDK X5 reached **21.63 FPS with 1 worker** and **23.05 FPS with 8 workers**. Download the [full HTML report](https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/evaluation.html) and open it in a browser to compare sizes and quantization profiles.
+With the released SDDF-S checkpoint, we measured **48.64 AP** in PyTorch and **46.21 AP** with the mixed-precision BIN. The RDK X5 reached **21.62 FPS with 1 worker** and **23.05 FPS with 8 workers**. Download the [full HTML report](https://github.com/Zh1fen/SDDF-RDKX5/blob/main/docs/evaluation.html) and open it in a browser to compare sizes and quantization profiles.
